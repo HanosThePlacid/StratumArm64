@@ -1,5 +1,5 @@
 diff --git a/VintagestoryLib/Vintagestory.Server.Network/TcpNetConnection.cs b/VintagestoryLib/Vintagestory.Server.Network/TcpNetConnection.cs
-index bedd3f6..fc00d6a 100644
+index bedd3f6..d75ae4c 100644
 --- a/VintagestoryLib/Vintagestory.Server.Network/TcpNetConnection.cs
 +++ b/VintagestoryLib/Vintagestory.Server.Network/TcpNetConnection.cs
 @@ -27,26 +27,39 @@ public class TcpNetConnection : NetConnection
@@ -43,7 +43,7 @@ index bedd3f6..fc00d6a 100644
  
  	private async Task ReceiveData()
  	{
-@@ -137,14 +150,23 @@ public class TcpNetConnection : NetConnection
+@@ -137,19 +150,29 @@ public class TcpNetConnection : NetConnection
  		{
  			byte[] array = ArrayPool<byte>.Shared.Rent(data.Length + 4);
  			NetIncomingMessage.WriteMessageUnsafe(array, data, isCompressed);
@@ -56,7 +56,6 @@ index bedd3f6..fc00d6a 100644
 -					valueTask.AsTask().Wait();
 +					// Stratum: the queue sends whole arrays, and a rented one can be longer than the frame.
 +					stratumSendQueue.Enqueue(array.AsSpan(0, data.Length + 4).ToArray());
-+					ArrayPool<byte>.Shared.Return(array);
 +				}
 +				else
 +				{
@@ -69,8 +68,16 @@ index bedd3f6..fc00d6a 100644
  			}
  			finally
  			{
- 				ArrayPool<byte>.Shared.Return(data);
-@@ -165,14 +187,26 @@ public class TcpNetConnection : NetConnection
+-				ArrayPool<byte>.Shared.Return(data);
++				// Stratum: return the rented frame. Vanilla 1.23 returns the caller's data array instead,
++				// which throws (and disconnects) for non-pool lengths and recycles cached packets still in use.
++				ArrayPool<byte>.Shared.Return(array);
+ 			}
+ 			return EnumSendResult.Ok;
+ 		}
+ 		catch
+ 		{
+@@ -165,14 +188,26 @@ public class TcpNetConnection : NetConnection
  			return EnumSendResult.Disconnected;
  		}
  		try
@@ -100,7 +107,7 @@ index bedd3f6..fc00d6a 100644
  		}
  		catch
  		{
-@@ -249,10 +283,27 @@ public class TcpNetConnection : NetConnection
+@@ -249,10 +284,27 @@ public class TcpNetConnection : NetConnection
  		return TcpSocket == ((TcpNetConnection)connection).TcpSocket;
  	}
  
@@ -128,7 +135,7 @@ index bedd3f6..fc00d6a 100644
  			return;
  		}
  		try
-@@ -264,10 +315,12 @@ public class TcpNetConnection : NetConnection
+@@ -264,10 +316,12 @@ public class TcpNetConnection : NetConnection
  		}
  	}
  
@@ -141,7 +148,7 @@ index bedd3f6..fc00d6a 100644
  			cts?.Cancel();
  		}
  		catch
-@@ -285,10 +338,11 @@ public class TcpNetConnection : NetConnection
+@@ -285,10 +339,11 @@ public class TcpNetConnection : NetConnection
  
  	internal void InvokeDisconnected()
  	{

@@ -21,7 +21,10 @@ public class ByTypeWarmthScenarios : AtlasScenarioBase
 		Item hood = World.Api.World.GetItem(new AssetLocation("game:clothes-face-surgeonhood"))
 			?? throw new System.InvalidOperationException("Surgeon hood item was missing.");
 		Assert.NotNull(hood);
-		Assert.Equal(0.25f, hood.Attributes["warmth"].AsFloat(-1f));
+		// 1.23 sets the hood's warmth explicitly in attributesByType, which takes precedence over
+		// the nested warmthByType fallback (0.25 in 1.22). The synthetic Resolve below still
+		// covers the nested-merge ordering.
+		Assert.Equal(1f, hood.Attributes["warmth"].AsFloat(-1f));
 
 		Type registry = AppDomain.CurrentDomain.GetAssemblies()
 			.Select(assembly => assembly.GetType("Vintagestory.ServerMods.NoObf.RegistryObjectType"))

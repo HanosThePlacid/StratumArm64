@@ -19,7 +19,7 @@ public class SqliteJoinRaceScenarios : AtlasScenarioBase
 		object server = World.Api.World;
 		object chunkThread = server.GetType().GetField("chunkThread", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(server)!;
 		object gameDatabase = chunkThread.GetType().GetField("gameDatabase", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(chunkThread)!;
-		object connection = gameDatabase.GetType().GetField("conn", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(gameDatabase)!;
+		object connection = gameDatabase.GetType().GetField("connection", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(gameDatabase)!;
 
 		MethodInfo getPlayerData = connection.GetType().GetMethod("GetPlayerData", new[] { typeof(string) })!;
 		MethodInfo setChunks = connection.GetType().GetMethod("SetChunks")!;
