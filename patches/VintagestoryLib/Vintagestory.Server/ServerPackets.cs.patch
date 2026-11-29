@@ -1,5 +1,5 @@
 diff --git a/VintagestoryLib/Vintagestory.Server/ServerPackets.cs b/VintagestoryLib/Vintagestory.Server/ServerPackets.cs
-index d4a0736..c345b12 100644
+index a966bc9..7f433e6 100644
 --- a/VintagestoryLib/Vintagestory.Server/ServerPackets.cs
 +++ b/VintagestoryLib/Vintagestory.Server/ServerPackets.cs
 @@ -1,18 +1,31 @@
@@ -39,7 +39,7 @@ index d4a0736..c345b12 100644
  	public static Packet_EntityAttributeUpdate GetEntityPartialAttributePacket(FastMemoryStream ms, Entity entity)
  	{
  		Packet_EntityAttributeUpdate packet_EntityAttributeUpdate = new Packet_EntityAttributeUpdate();
- 		entity.WatchedAttributes.GetDirtyPathData(ms, out var paths, out var dirtydata);
+ 		entity.WatchedAttributes.GetDirtyPathData(ms, out string[] paths, out byte[][] dirtydata);
 +		// Stratum: Strip bag contents from equipment updates.
 +		StratumInventorySync.FilterPublicEntityUpdates(entity, paths, dirtydata);
  		Packet_PartialAttribute[] array = new Packet_PartialAttribute[paths.Length];
@@ -92,7 +92,7 @@ index d4a0736..c345b12 100644
  	public static Packet_Server GetEntityAttributesUpdatePacket(Entity entity)
  	{
  		Packet_EntityAttributeUpdate packet_EntityAttributeUpdate = new Packet_EntityAttributeUpdate();
- 		entity.WatchedAttributes.GetDirtyPathData(out var paths, out var dirtydata);
+ 		entity.WatchedAttributes.GetDirtyPathData(out string[] paths, out byte[][] dirtydata);
 +		// Stratum: Strip bag contents from equipment updates.
 +		StratumInventorySync.FilterPublicEntityUpdates(entity, paths, dirtydata);
  		Packet_PartialAttribute[] array = new Packet_PartialAttribute[paths.Length];

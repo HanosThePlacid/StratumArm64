@@ -142,7 +142,10 @@ internal static class StratumAnticheatPunishments
 
 	private static void ApplyJail(ServerPlayer player, ServerPlayerData target, StratumAnticheatPunishmentConfig config)
 	{
+		// Caller.FromConsole would grant admin role and "*" privileges; keep the bare console caller.
+#pragma warning disable CS0618
 		Caller system = new Caller { Type = EnumCallerType.Console };
+#pragma warning restore CS0618
 		CmdStratumStaffCommands.Instance?.JailAutomatically(target, player.client, system, config.JailReason);
 	}
 

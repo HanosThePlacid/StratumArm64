@@ -1,5 +1,5 @@
 diff --git a/VintagestoryLib/Vintagestory.Server/ServerSystemNotifyPing.cs b/VintagestoryLib/Vintagestory.Server/ServerSystemNotifyPing.cs
-index 7229dd4..11131c5 100644
+index 061d54d..2396e35 100644
 --- a/VintagestoryLib/Vintagestory.Server/ServerSystemNotifyPing.cs
 +++ b/VintagestoryLib/Vintagestory.Server/ServerSystemNotifyPing.cs
 @@ -8,10 +8,12 @@ public class ServerSystemNotifyPing : ServerSystem
@@ -24,7 +24,7 @@ index 7229dd4..11131c5 100644
 -		List<int> list = new List<int>();
 +		List<int> list = stratumDisconnectCandidates;
 +		list.Clear();
- 		foreach (var (num2, connectedClient2) in server.Clients)
+ 		foreach (var (item, connectedClient2) in server.Clients)
  		{
  			if (!connectedClient2.Ping.DidReplyOnLastPing)
  			{

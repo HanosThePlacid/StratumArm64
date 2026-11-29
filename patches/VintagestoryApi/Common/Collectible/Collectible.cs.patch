@@ -1,5 +1,5 @@
 diff --git a/VintagestoryApi/Common/Collectible/Collectible.cs b/VintagestoryApi/Common/Collectible/Collectible.cs
-index 37c8ea5..9354be7 100644
+index bbf04ba..39047ce 100644
 --- a/VintagestoryApi/Common/Collectible/Collectible.cs
 +++ b/VintagestoryApi/Common/Collectible/Collectible.cs
 @@ -1,8 +1,9 @@
@@ -12,7 +12,7 @@ index 37c8ea5..9354be7 100644
  using Vintagestory.API.Common.Entities;
  using Vintagestory.API.Config;
  using Vintagestory.API.Datastructures;
-@@ -22,10 +23,26 @@ namespace Vintagestory.API.Common
+@@ -20,10 +21,26 @@ namespace Vintagestory.API.Common
      /// <summary>
      /// Contains all properties shared by Blocks and Items
      /// </summary>
@@ -39,9 +39,9 @@ index 37c8ea5..9354be7 100644
  
          /// <summary>
          /// Liquids are handled and rendered differently than solid blocks.
-@@ -484,11 +501,11 @@ namespace Vintagestory.API.Common
+@@ -533,11 +550,11 @@ namespace Vintagestory.API.Common
          /// <returns></returns>
-         public virtual int GetMaxDurability(ItemStack itemstack)
+         public virtual int GetMaxDurability(ItemStack? itemstack)
          {
              int durability = Durability;
  
@@ -52,7 +52,7 @@ index 37c8ea5..9354be7 100644
                      if (handling != EnumHandling.PassThrough)
                      {
                          durability = bhduramax;
-@@ -504,11 +521,11 @@ namespace Vintagestory.API.Common
+@@ -553,11 +570,11 @@ namespace Vintagestory.API.Common
  
          public virtual int GetRemainingDurability(ItemStack itemstack)
          {
@@ -65,7 +65,7 @@ index 37c8ea5..9354be7 100644
                      if (handling != EnumHandling.PassThrough)
                      {
                          durability = bhdura;
-@@ -529,11 +546,11 @@ namespace Vintagestory.API.Common
+@@ -578,11 +595,11 @@ namespace Vintagestory.API.Common
          /// <returns></returns>
          public virtual float GetAttackPower(ItemStack itemStack)
          {
@@ -78,7 +78,7 @@ index 37c8ea5..9354be7 100644
                      if (handling != EnumHandling.PassThrough)
                      {
                          atp = attackpower;
-@@ -559,11 +576,11 @@ namespace Vintagestory.API.Common
+@@ -658,11 +675,11 @@ namespace Vintagestory.API.Common
          public virtual float GetDamageToEntity(float baseDamage, Entity entity, ItemStack itemStack, ref bool isCriticalHit)
          {
              float outDamage = 0;
@@ -91,7 +91,7 @@ index 37c8ea5..9354be7 100644
                      if (handling != EnumHandling.PassThrough)
                      {
                          baseDamage = outDamage;
-@@ -589,11 +606,11 @@ namespace Vintagestory.API.Common
+@@ -688,11 +705,11 @@ namespace Vintagestory.API.Common
          /// <returns></returns>
          public virtual float GetAttackRange(IItemStack withItemStack)
          {
@@ -104,7 +104,7 @@ index 37c8ea5..9354be7 100644
                      if (handling != EnumHandling.PassThrough)
                      {
                          atr = attackrange;
-@@ -721,11 +738,21 @@ namespace Vintagestory.API.Common
+@@ -820,11 +837,21 @@ namespace Vintagestory.API.Common
              bool preventDefault = false;
  
              foreach (CollectibleBehavior behavior in CollectibleBehaviors)
@@ -127,11 +127,11 @@ index 37c8ea5..9354be7 100644
                      result &= behaviorResult;
                      preventDefault = true;
                  }
-@@ -771,11 +798,11 @@ namespace Vintagestory.API.Common
+@@ -869,11 +896,11 @@ namespace Vintagestory.API.Common
              }
  
              float toolMiningSpeed = 1;
-             Dictionary<EnumBlockMaterial, float> miningSpeeds = GetMiningSpeeds(new DummySlot((ItemStack)itemstack));
+             Dictionary<EnumBlockMaterial, float>? miningSpeeds = GetMiningSpeeds(new DummySlot(itemstack as ItemStack));
  
 -            WalkBehaviors(
 +            WalkBehaviorsCore(
@@ -140,7 +140,7 @@ index 37c8ea5..9354be7 100644
                      if (handling != EnumHandling.PassThrough)
                      {
                          toolMiningSpeed *= miningSpeedMultiplier;
-@@ -803,11 +830,11 @@ namespace Vintagestory.API.Common
+@@ -901,11 +928,11 @@ namespace Vintagestory.API.Common
          /// <param name="itemStack"></param>
          /// <returns></returns>
          public virtual float GetMiningSpeedModifier(IItemStack itemStack)
@@ -153,12 +153,12 @@ index 37c8ea5..9354be7 100644
                      if (handling != EnumHandling.PassThrough)
                      {
                          toolMiningSpeed *= miningSpeedMultiplier;
-@@ -894,11 +921,11 @@ namespace Vintagestory.API.Common
-         /// <param name="byEntity"></param>
-         /// <returns></returns>
-         public virtual string GetHeldTpHitAnimation(ItemSlot slot, Entity byEntity)
-         {
+@@ -1004,11 +1031,11 @@ namespace Vintagestory.API.Common
              string anim = HeldTpHitAnimation;
+             if (byEntity is EntityPlayer player)
+             {
+                 anim = player.GetHeldTpHitAnimation(this, slot, anim);
+             }
 -            WalkBehaviors(
 +            WalkBehaviorsCore(
                  (CollectibleBehavior bh, ref EnumHandling handling) => {
@@ -166,12 +166,12 @@ index 37c8ea5..9354be7 100644
                      if (handling != EnumHandling.PassThrough) anim = bhanim;
                  },
                  () => {
-@@ -917,11 +944,11 @@ namespace Vintagestory.API.Common
+@@ -1027,11 +1054,11 @@ namespace Vintagestory.API.Common
          /// <param name="hand"></param>
          /// <returns></returns>
-         public virtual string GetHeldReadyAnimation(ItemSlot activeHotbarSlot, Entity forEntity, EnumHand hand)
+         public virtual string? GetHeldReadyAnimation(ItemSlot activeHotbarSlot, Entity forEntity, EnumHand hand)
          {
-             string anim = anim = hand == EnumHand.Left ? HeldLeftReadyAnimation : HeldRightReadyAnimation;
+             string? anim = hand == EnumHand.Left ? HeldLeftReadyAnimation : HeldRightReadyAnimation;
 -            WalkBehaviors(
 +            WalkBehaviorsCore(
                  (CollectibleBehavior bh, ref EnumHandling handling) => {
@@ -179,12 +179,12 @@ index 37c8ea5..9354be7 100644
                      if (handling != EnumHandling.PassThrough) anim = bhanim;
                  },
                  () => {
-@@ -951,11 +978,11 @@ namespace Vintagestory.API.Common
+@@ -1061,11 +1088,11 @@ namespace Vintagestory.API.Common
          /// <param name="hand"></param>
          /// <returns></returns>
-         public virtual string GetHeldTpIdleAnimation(ItemSlot activeHotbarSlot, Entity forEntity, EnumHand hand)
+         public virtual string? GetHeldTpIdleAnimation(ItemSlot activeHotbarSlot, Entity forEntity, EnumHand hand)
          {
-             string anim = anim = hand == EnumHand.Left ? HeldLeftTpIdleAnimation : HeldRightTpIdleAnimation;
+             string? anim = hand == EnumHand.Left ? HeldLeftTpIdleAnimation : HeldRightTpIdleAnimation;
 -            WalkBehaviors(
 +            WalkBehaviorsCore(
                  (CollectibleBehavior bh, ref EnumHandling handling) => {
@@ -192,7 +192,7 @@ index 37c8ea5..9354be7 100644
                      if (handling != EnumHandling.PassThrough) anim = bhanim;
                  },
                  () => {
-@@ -978,11 +1005,11 @@ namespace Vintagestory.API.Common
+@@ -1088,11 +1115,11 @@ namespace Vintagestory.API.Common
              if (GetNutritionProperties(forEntity.World, activeHotbarSlot.Itemstack, forEntity) == null)
              {
                  anim = HeldTpUseAnimation;
@@ -205,7 +205,7 @@ index 37c8ea5..9354be7 100644
                      if (handling != EnumHandling.PassThrough) anim = bhanim;
                  },
                  () => {
-@@ -1077,11 +1104,11 @@ namespace Vintagestory.API.Common
+@@ -1188,11 +1215,11 @@ namespace Vintagestory.API.Common
          /// <param name="allInputslots"></param>
          /// <param name="outputSlot"></param>
          /// <param name="byRecipe"></param>
@@ -218,7 +218,7 @@ index 37c8ea5..9354be7 100644
                  },
                  () => {
  
-@@ -1179,11 +1206,11 @@ namespace Vintagestory.API.Common
+@@ -1291,11 +1318,11 @@ namespace Vintagestory.API.Common
          /// </summary>
          /// <param name="itemstack"></param>
          /// <param name="amount"></param>
@@ -231,7 +231,7 @@ index 37c8ea5..9354be7 100644
                  },
                  () => {
                      itemstack.Attributes.SetInt("durability", amount);
-@@ -1198,11 +1225,11 @@ namespace Vintagestory.API.Common
+@@ -1310,11 +1337,11 @@ namespace Vintagestory.API.Common
          /// <param name="byEntity"></param>
          /// <param name="itemSlot"></param>
          /// <param name="amount">Amount of damage</param>
@@ -243,8 +243,8 @@ index 37c8ea5..9354be7 100644
                      bh.OnDamageItem(world, byEntity, itemSlot, ref amount, ref hd);
                  },
                  () => {
-                     ItemStack itemstack = itemSlot.Itemstack;
-@@ -1234,11 +1261,11 @@ namespace Vintagestory.API.Common
+                     if (itemSlot.Itemstack == null) return;
+@@ -1346,11 +1373,11 @@ namespace Vintagestory.API.Common
          /// <param name="world"></param>
          /// <param name="byEntity"></param>
          /// <param name="itemSlot"></param>
@@ -256,21 +256,21 @@ index 37c8ea5..9354be7 100644
                      bh.OnDestroyItem(world, byEntity, itemSlot, ref hd);
                  },
                  () => {
-                     EnumTool? tool = itemSlot?.Itemstack?.Collectible?.GetTool(itemSlot);
-@@ -1534,11 +1561,11 @@ namespace Vintagestory.API.Common
-         /// <param name="handling">Whether or not to do any subsequent actions. If not set or set to NotHandled, the action will not called on the server.</param>
-         /// <returns></returns>
-         public virtual void OnHeldAttackStart(ItemSlot slot, EntityAgent byEntity, BlockSelection blockSel, EntitySelection entitySel, ref EnumHandHandling handling)
-         {
+                     EnumTool? tool = itemSlot.Itemstack?.Collectible.GetTool(itemSlot);
+@@ -1666,11 +1693,11 @@ namespace Vintagestory.API.Common
+             {
+                 player.PrepareHeldTpHitAnimation(this, slot);
+             }
+ 
              EnumHandHandling bhHandHandling = EnumHandHandling.NotHandled;
 -            WalkBehaviors(
 +            WalkBehaviorsCore(
                  (CollectibleBehavior bh, ref EnumHandling hd) => bh.OnHeldAttackStart(slot, byEntity, blockSel, entitySel, ref bhHandHandling, ref hd),
                  () =>
                  {
-                     if (HeldSounds?.Attack.Location != null)
-                     {
-@@ -1560,11 +1587,11 @@ namespace Vintagestory.API.Common
+                     HeldSounds? sounds = GetHeldSounds(slot?.Itemstack, null);
+                     if (sounds?.Attack.Location != null)
+@@ -1693,11 +1720,11 @@ namespace Vintagestory.API.Common
          /// <param name="cancelReason"></param>
          /// <returns></returns>
          public virtual bool OnHeldAttackCancel(float secondsPassed, ItemSlot slot, EntityAgent byEntity, BlockSelection blockSelection, EntitySelection entitySel, EnumItemUseCancelReason cancelReason)
@@ -283,7 +283,7 @@ index 37c8ea5..9354be7 100644
                      if (hd != EnumHandling.PassThrough) retval = bhretval;
                  },
                  () => { }
-@@ -1583,11 +1610,11 @@ namespace Vintagestory.API.Common
+@@ -1721,11 +1748,11 @@ namespace Vintagestory.API.Common
          /// <param name="entitySel"></param>
          /// <returns></returns>
          public virtual bool OnHeldAttackStep(float secondsPassed, ItemSlot slot, EntityAgent byEntity, BlockSelection blockSelection, EntitySelection entitySel)
@@ -296,7 +296,7 @@ index 37c8ea5..9354be7 100644
                      if (hd != EnumHandling.PassThrough) retval = bhretval;
                  },
                  () => { }
-@@ -1604,11 +1631,11 @@ namespace Vintagestory.API.Common
+@@ -1742,11 +1769,11 @@ namespace Vintagestory.API.Common
          /// <param name="byEntity"></param>
          /// <param name="blockSelection"></param>
          /// <param name="entitySel"></param>
@@ -307,11 +307,11 @@ index 37c8ea5..9354be7 100644
                  (CollectibleBehavior bh, ref EnumHandling hd) => bh.OnHeldAttackStop(secondsPassed, slot, byEntity, blockSelection, entitySel, ref hd),
                  () => { }
              );
-         }
  
-@@ -3292,11 +3319,12 @@ namespace Vintagestory.API.Common
+             if (byEntity is EntityPlayer player)
+@@ -3455,11 +3482,12 @@ namespace Vintagestory.API.Common
          /// <returns></returns>
-         public virtual float GetTemperature(IWorldAccessor world, ItemStack itemstack)
+         public virtual float GetTemperature(IWorldAccessor world, ItemStack? itemstack)
          {
              float outTemp = GlobalConstants.CollectibleDefaultTemperature;
  
@@ -323,7 +323,7 @@ index 37c8ea5..9354be7 100644
                      if (handling != EnumHandling.PassThrough)
                      {
                          outTemp = temp;
-@@ -3324,18 +3352,20 @@ namespace Vintagestory.API.Common
+@@ -3486,18 +3514,20 @@ namespace Vintagestory.API.Common
                          float velocity = attr.GetFloat("cooldownSpeed", 120) * Math.Max(1, outTemp / 200);
                          outTemp = Math.Max(0, outTemp - Math.Max(0, (float)(nowHours - lastUpdateHours) * velocity));
                          attr.SetFloat("temperature", outTemp);
@@ -347,11 +347,11 @@ index 37c8ea5..9354be7 100644
              return outTemp;
          }
  
-@@ -3355,11 +3385,11 @@ namespace Vintagestory.API.Common
-             if (attr == null)
-             {
-                 itemstack.Attributes["temperature"] = attr = new TreeAttribute();
-             }
+@@ -3512,11 +3542,11 @@ namespace Vintagestory.API.Common
+         {
+             if (itemstack == null) return;
+ 
+             ITreeAttribute attr = itemstack.Attributes.GetOrAddTreeAttribute("temperature");
  
 -            WalkBehaviors(
 +            WalkBehaviorsCore(
@@ -360,7 +360,7 @@ index 37c8ea5..9354be7 100644
                  },
                  () => {
                      double nowHours = world.Calendar.TotalHours;
-@@ -3549,16 +3579,33 @@ namespace Vintagestory.API.Common
+@@ -3709,16 +3739,33 @@ namespace Vintagestory.API.Common
              return MatterState == EnumMatterState.Liquid;
          }
  

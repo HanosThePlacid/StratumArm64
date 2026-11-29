@@ -1,5 +1,5 @@
 diff --git a/VintagestoryLib/Vintagestory.Server/ServerSystemBlockSimulation.cs b/VintagestoryLib/Vintagestory.Server/ServerSystemBlockSimulation.cs
-index 6b3cdd0..86b2e83 100644
+index b08d6ea..b48ed37 100644
 --- a/VintagestoryLib/Vintagestory.Server/ServerSystemBlockSimulation.cs
 +++ b/VintagestoryLib/Vintagestory.Server/ServerSystemBlockSimulation.cs
 @@ -3,10 +3,11 @@ using System.Collections.Concurrent;
@@ -30,7 +30,7 @@ index 6b3cdd0..86b2e83 100644
  		public BlockPos pos;
  
  		public object extra;
-@@ -52,10 +58,26 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -54,10 +60,26 @@ public class ServerSystemBlockSimulation : ServerSystem
  
  	private BlockPos tmpPos = new BlockPos(0);
  
@@ -57,13 +57,14 @@ index 6b3cdd0..86b2e83 100644
  	{
  		server.RegisterGameTickListener(UpdateEvery100ms, 100);
  		server.PacketHandlers[3] = HandleBlockPlaceOrBreak;
-@@ -319,13 +341,231 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -321,19 +343,231 @@ public class ServerSystemBlockSimulation : ServerSystem
  	}
  
  	private void HandleBlockEntityPacket(Packet_Client packet, ConnectedClient client)
  	{
  		Packet_BlockEntityPacket blockEntityPacket = packet.BlockEntityPacket;
--		server.WorldMap.GetBlockEntity(new BlockPos(blockEntityPacket.X, blockEntityPacket.Y, blockEntityPacket.Z))?.OnReceivedClientPacket(client.Player, blockEntityPacket.Packetid, blockEntityPacket.Data);
+-		BlockEntity blockEntity = server.WorldMap.GetBlockEntity(new BlockPos(blockEntityPacket.X, blockEntityPacket.Y, blockEntityPacket.Z));
+-		if (blockEntity != null)
 +		if (blockEntityPacket?.Packetid == DevCommandBlockUsePacketId && TryHandleDevCommandBlockUse(blockEntityPacket, client))
 +		{
 +			return;
@@ -72,6 +73,8 @@ index 6b3cdd0..86b2e83 100644
 +		{
 +			return;
 +		}
++		BlockEntity.CachedAccessPerms perms = new BlockEntity.CachedAccessPerms(blockEntity.Api.World, new FastBlockPos(blockEntity.Pos), client.Player);
++		blockEntity.OnReceivedClientPacket(client.Player, blockEntityPacket.Packetid, new SerializedData(blockEntityPacket.Data), ref perms);
 +		blockEntity.OnReceivedClientPacket(client.Player, blockEntityPacket.Packetid, blockEntityPacket.Data);
 +	}
 +
@@ -119,9 +122,12 @@ index 6b3cdd0..86b2e83 100644
 +		};
 +
 +		if (server.WorldMap.TestBlockAccess(player, blockSelection, EnumBlockAccessFlags.Use) == EnumWorldAccessResponse.Granted)
-+		{
+ 		{
+-			BlockEntity.CachedAccessPerms perms = new BlockEntity.CachedAccessPerms(blockEntity.Api.World, new FastBlockPos(blockEntity.Pos), client.Player);
+-			blockEntity.OnReceivedClientPacket(client.Player, blockEntityPacket.Packetid, new SerializedData(blockEntityPacket.Data), ref perms);
+-			blockEntity.OnReceivedClientPacket(client.Player, blockEntityPacket.Packetid, blockEntityPacket.Data);
 +			return true;
-+		}
+ 		}
 +		if (server.WorldMap.TestBlockAccess(player, blockSelection, EnumBlockAccessFlags.BuildOrBreak) == EnumWorldAccessResponse.Granted)
 +		{
 +			return true;
@@ -129,8 +135,8 @@ index 6b3cdd0..86b2e83 100644
 +
 +		blockEntity = null;
 +		return false;
-+	}
-+
+ 	}
+ 
 +	private static bool HasOpenInventorySessionForBlockEntityPacket(BlockEntity blockEntity, ServerPlayer player, int packetId)
 +	{
 +		if (packetId == (int)EnumBlockEntityPacketId.Open || packetId == (int)EnumBlockEntityPacketId.Close)
@@ -197,11 +203,14 @@ index 6b3cdd0..86b2e83 100644
 +			return true;
 +		}
 +		Block block = server.BlockAccessor.GetBlock(pos);
++		// Stratum: 1.23 obsoleted the Caller constructor; Caller.FromBlock would add "*" privileges this activation never had.
++#pragma warning disable CS0618
 +		Caller caller = new Caller
 +		{
 +			Type = EnumCallerType.Block,
 +			Pos = pos.ToVec3d()
 +		};
++#pragma warning restore CS0618
 +		block?.Activate(server, caller, new BlockSelection
 +		{
 +			Position = pos,
@@ -210,8 +219,8 @@ index 6b3cdd0..86b2e83 100644
 +			SelectionBoxIndex = 0
 +		});
 +		return true;
- 	}
- 
++	}
++
 +	private bool TryAllowDevCommandBlockUse(BlockPos pos, ConnectedClient client)
 +	{
 +		ServerPlayer player = client?.Player;
@@ -240,12 +249,7 @@ index 6b3cdd0..86b2e83 100644
 +
 +	private void FireTickerAdjacent(BlockPos pos)
 +	{
-+		Caller caller = new Caller
-+		{
-+			CallerPrivileges = new[] { "*" },
-+			Pos = pos.ToVec3d(),
-+			Type = EnumCallerType.Block
-+		};
++		Caller caller = Caller.FromBlock(pos);
 +		BlockFacing[] facings = { BlockFacing.NORTH, BlockFacing.EAST, BlockFacing.SOUTH, BlockFacing.WEST };
 +		for (int i = 0; i < facings.Length; i++)
 +		{
@@ -290,7 +294,7 @@ index 6b3cdd0..86b2e83 100644
  		Packet_ClientBlockPlaceOrBreak blockPlaceOrBreak = packet.BlockPlaceOrBreak;
  		BlockSelection blockSelection = new BlockSelection
  		{
-@@ -338,10 +578,15 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -346,10 +580,15 @@ public class ServerSystemBlockSimulation : ServerSystem
  		};
  		if (client.Player.WorldData.CurrentGameMode == EnumGameMode.Spectator)
  		{
@@ -306,7 +310,7 @@ index 6b3cdd0..86b2e83 100644
  		{
  			RevertBlockInteractions(client.Player, blockSelection.Position);
  			string code = "noprivilege-buildbreak-" + enumWorldAccessResponse.ToString().ToLowerInvariant();
-@@ -354,12 +599,29 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -362,12 +601,29 @@ public class ServerSystemBlockSimulation : ServerSystem
  				code = "noprivilege-buildbreak-" + claimant.Substring("custommessage-".Length);
  			}
  			client.Player.SendIngameError(code, null, claimant);
@@ -336,7 +340,7 @@ index 6b3cdd0..86b2e83 100644
  				worldChunk.BreakDecor(server, blockSelection.Position, blockSelection.Face);
  				worldChunk.MarkModified();
  			}
-@@ -391,10 +653,13 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -399,29 +655,36 @@ public class ServerSystemBlockSimulation : ServerSystem
  		Packet_ClientHandInteraction handInteraction = packet.HandInteraction;
  		if (client.Player.WorldData.CurrentGameMode == EnumGameMode.Spectator || handInteraction.UseType == 0 || handInteraction.MouseButton != 2)
  		{
@@ -345,18 +349,19 @@ index 6b3cdd0..86b2e83 100644
 +		// Stratum: Reject forged catch-up counts before they can stall the server thread.
 +		EntityControls controls = player.Entity.Controls;
 +		if (handInteraction.UsingCount < 0 || (long)handInteraction.UsingCount - controls.UsingCount > stratumMaxBlockUseStepsPerPacket) return;
- 		BlockPos blockPos = new BlockPos(handInteraction.X, handInteraction.Y, handInteraction.Z);
+ 		FastBlockPos fastBlockPos = new FastBlockPos(handInteraction.X, handInteraction.Y, handInteraction.Z);
++		BlockPos blockPos = new BlockPos(fastBlockPos);
  		BlockFacing face = BlockFacing.ALLFACES[handInteraction.OnBlockFace];
  		Vec3d hitPosition = new Vec3d(CollectibleNet.DeserializeDoublePrecise(handInteraction.HitX), CollectibleNet.DeserializeDoublePrecise(handInteraction.HitY), CollectibleNet.DeserializeDoublePrecise(handInteraction.HitZ));
  		BlockSelection blockSelection = new BlockSelection
  		{
-@@ -402,11 +667,17 @@ public class ServerSystemBlockSimulation : ServerSystem
+ 			Position = new BlockPos(fastBlockPos),
  			Face = face,
  			HitPosition = hitPosition,
  			SelectionBoxIndex = handInteraction.SelectionBoxIndex,
  			SelectionBoxId = handInteraction.SelectionBoxId
  		};
--		if (server.Config.AntiAbuse >= EnumProtectionLevel.Basic && !((IPlayer)player).IsInInteractionRangeOf(blockPos, 0f))
+-		if (server.Config.RuntimeAntiAbuse.ShouldLog() && !player.IsInInteractionRangeOf(fastBlockPos))
 +		if (!StratumBlockReachGuard.TryAcceptBlockInteract(server, client, blockSelection, out string stratumReachDisconnectReason))
 +		{
 +			RejectStratumBlockReach(client, blockSelection.Position, stratumReachDisconnectReason);
@@ -366,22 +371,31 @@ index 6b3cdd0..86b2e83 100644
 +		if (!StratumBlockReachGuard.IsWithinBlockInteractionRange((IPlayer)player, blockPos, 0f))
  		{
  			ServerMain.Logger.Audit("{0} tried to interact with a block out of range.", player.PlayerName);
- 			RevertBlockInteractions(client.Player, blockSelection.Position);
- 			return;
+-			if (server.Config.RuntimeAntiAbuse.ShouldModerate())
+-			{
+-				RevertBlockInteractions(client.Player, blockSelection.Position);
+-				return;
+-			}
++			RevertBlockInteractions(client.Player, blockSelection.Position);
++			return;
  		}
-@@ -418,11 +689,10 @@ public class ServerSystemBlockSimulation : ServerSystem
+ 		EnumWorldAccessResponse enumWorldAccessResponse;
+ 		if ((enumWorldAccessResponse = server.WorldMap.TestBlockAccess(client.Player, blockSelection, EnumBlockAccessFlags.Use)) != EnumWorldAccessResponse.Granted)
+ 		{
+ 			RevertBlockInteractions(client.Player, blockSelection.Position);
+@@ -429,11 +692,10 @@ public class ServerSystemBlockSimulation : ServerSystem
  			LandClaim blockingLandClaimant = server.WorldMap.GetBlockingLandClaimant(client.Player, blockSelection.Position, EnumBlockAccessFlags.BuildOrBreak);
  			client.Player.SendIngameError(code, null, blockingLandClaimant?.LastKnownOwnerName);
  			return;
  		}
- 		Block block = server.BlockAccessor.GetBlock(blockPos);
+ 		Block block = server.BlockAccessor.GetBlock(fastBlockPos);
 -		EntityControls controls = player.Entity.Controls;
  		float secondsPassed = (float)(server.ElapsedMilliseconds - controls.UsingBeginMS) / 1000f;
  		switch ((EnumHandInteractNw)handInteraction.EnumHandInteract)
  		{
- 		default:
- 			return;
-@@ -483,10 +753,21 @@ public class ServerSystemBlockSimulation : ServerSystem
+ 		case EnumHandInteractNw.StartBlockUse:
+ 			controls.HandUse = (block.OnBlockInteractStart(server, player, blockSelection) ? EnumHandInteract.BlockInteract : EnumHandInteract.None);
+@@ -514,10 +776,21 @@ public class ServerSystemBlockSimulation : ServerSystem
  		RevertBlockInteraction2(targetPlayer, pos.AddCopy(BlockFacing.UP), sendPlayerData: false);
  		RevertBlockInteraction2(targetPlayer, pos.AddCopy(BlockFacing.DOWN), sendPlayerData: false);
  		server.SendOwnPlayerData(targetPlayer);
@@ -403,32 +417,38 @@ index 6b3cdd0..86b2e83 100644
  		server.SendSetBlock(targetPlayer, server.WorldMap.RawRelaxedBlockAccess.GetBlockId(pos), pos.X, pos.InternalY, pos.Z);
  		BlockEntity blockEntity = server.WorldMap.RawRelaxedBlockAccess.GetBlockEntity(pos);
  		if (blockEntity != null)
-@@ -503,11 +784,12 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -533,10 +806,19 @@ public class ServerSystemBlockSimulation : ServerSystem
+ 	private bool TryModifyBlockInWorld(ServerPlayer player, Packet_ClientBlockPlaceOrBreak cmd)
  	{
- 		BlockPos blockPos = new BlockPos(cmd.X, cmd.Y, cmd.Z);
+ 		FastBlockPos fastBlockPos = new FastBlockPos(cmd.X, cmd.Y, cmd.Z);
  		Vec3d hitPosition = new Vec3d(CollectibleNet.DeserializeDouble(cmd.HitX), CollectibleNet.DeserializeDouble(cmd.HitY), CollectibleNet.DeserializeDouble(cmd.HitZ));
  		ItemSlot activeHotbarSlot = player.inventoryMgr.ActiveHotbarSlot;
- 		bool flag = server.PlayerHasPrivilege(player.ClientId, Privilege.pickingrange);
--		if (server.Config.AntiAbuse >= EnumProtectionLevel.Basic && !flag && !((IPlayer)player).IsInInteractionRangeOf(blockPos, 0.7f))
++		bool flag = server.PlayerHasPrivilege(player.ClientId, Privilege.pickingrange);
++		BlockPos blockPos = new BlockPos(fastBlockPos);
 +		// Stratum: Check break and placement reach with AntiAbuse off too.
 +		if (!flag && !StratumBlockReachGuard.IsWithinBlockInteractionRange((IPlayer)player, blockPos, 0.7f))
++		{
++			ServerMain.Logger.Audit("Client {0} tried to break/place a block out of range | {1}", player.PlayerName, activeHotbarSlot.Itemstack?.ToString());
++			activeHotbarSlot.MarkDirty();
++			return false;
++		}
+ 		if (server.Config.RuntimeAntiAbuse.ShouldLog())
  		{
- 			ServerMain.Logger.Audit("Client {0} tried to break/place a block out of range | {1}", player.PlayerName, activeHotbarSlot.Itemstack?.ToString());
- 			activeHotbarSlot.MarkDirty();
+ 			if (!player.IsInInteractionRangeOf(fastBlockPos))
+ 			{
+ 				ServerMain.Logger.Audit("Player {0} tried to break/place a block out of range | {1} at {2}", player.PlayerName, activeHotbarSlot.Itemstack?.Collectible.Code.ToString(), fastBlockPos.ToString());
+@@ -624,15 +906,14 @@ public class ServerSystemBlockSimulation : ServerSystem
+ 				return true;
+ 			}
+ 			ServerMain.Logger.Audit("{0} tried to place a block but rejected because the itemstack in client hand is not a block {1}", player.PlayerName, activeHotbarSlot.Itemstack);
  			return false;
  		}
-@@ -573,15 +855,14 @@ public class ServerSystemBlockSimulation : ServerSystem
- 					server.BroadcastHotbarSlot(player);
- 				}
- 				activeHotbarSlot.MarkDirty();
- 			}
- 		}
--		else
+-		if (cmd.Mode == 0)
 +		// Stratum: Unknown packet modes must not fall through to block breaking.
-+		else if (cmd.Mode == Packet_BlockSetModeEnum.Break)
++		if (cmd.Mode == Packet_BlockSetModeEnum.Break)
  		{
--			Block block3 = server.WorldMap.RelaxedBlockAccess.GetBlock(blockPos, 2);
--			int index = ((!block3.SideSolid.Any) ? server.WorldMap.RelaxedBlockAccess.GetBlock(blockPos, 1).Id : block3.BlockId);
+-			Block block3 = server.WorldMap.RelaxedBlockAccess.GetBlock(fastBlockPos, 2);
+-			int index = ((!block3.SideSolid.Any) ? server.WorldMap.RelaxedBlockAccess.GetBlock(fastBlockPos, 1).Id : block3.BlockId);
 -			Block block4 = (blockSelection.Block = server.Blocks[index]);
 +			Block block4 = (blockSelection.Block = StratumGetSelectedBreakBlock(blockPos));
  			IItemStack itemstack = activeHotbarSlot.Itemstack;
@@ -436,7 +456,7 @@ index 6b3cdd0..86b2e83 100644
  			if (itemstack != null)
  			{
  				num = itemstack.Collectible.GetToolTier(activeHotbarSlot);
-@@ -595,18 +876,87 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -646,18 +927,87 @@ public class ServerSystemBlockSimulation : ServerSystem
  			float dropQuantityMultiplier = 1f;
  			EnumHandling handling = EnumHandling.PassThrough;
  			server.EventManager.TriggerBreakBlock(player, blockSelection, ref dropQuantityMultiplier, ref handling);
@@ -448,7 +468,8 @@ index 6b3cdd0..86b2e83 100644
 +				StratumSweepFailedBreakAttemptsIfDue(stratumFailNow);
 +				int stratumFailedAttempts = 0;
 +				if (stratumFailedBreakAttempts.TryGetValue(stratumFailKey, out StratumBreakFailure stratumFailure))
-+				{
+ 				{
+-					itemstack.Collectible.OnBlockBrokenWith(server, player.Entity, activeHotbarSlot, blockSelection, dropQuantityMultiplier);
 +					bool stratumExpired = stratumFailNow - stratumFailure.LastMs > StratumBreakFailureTimeoutMs;
 +					bool stratumModeChanged = stratumFailure.Mode != player.WorldData.CurrentGameMode;
 +					if (!stratumExpired && !stratumModeChanged)
@@ -459,20 +480,20 @@ index 6b3cdd0..86b2e83 100644
 +					{
 +						stratumLoggedBreakRefusals.Remove(stratumFailKey);
 +					}
-+				}
+ 				}
+-				else
 +				if (stratumFailedAttempts >= 3)
- 				{
--					itemstack.Collectible.OnBlockBrokenWith(server, player.Entity, activeHotbarSlot, blockSelection, dropQuantityMultiplier);
++				{
 +					if (stratumLoggedBreakRefusals.Add(stratumFailKey))
 +					{
 +						ServerMain.Logger.Warning("Stratum refused to replay a failed break of {0} at {1} for {2}", block4.Code, blockPos, player.PlayerName);
 +					}
 +					return false;
- 				}
--				else
++				}
 +				// Stratum: Protect against unhandled exceptions in item/block break callbacks (#282).
 +				try
-+				{
+ 				{
+-					block4.OnBlockBroken(server, blockSelection.Position, player, dropQuantityMultiplier);
 +					if (itemstack != null)
 +					{
 +						// Stratum: Return through the existing client-resync path when a collectible behavior vetoes the break.
@@ -486,10 +507,9 @@ index 6b3cdd0..86b2e83 100644
 +					{
 +						block4.OnBlockBroken(server, blockPos, player, dropQuantityMultiplier);
 +					}
-+				}
+ 				}
 +				catch (Exception ex)
- 				{
--					block4.OnBlockBroken(server, blockPos, player, dropQuantityMultiplier);
++				{
 +					StratumLogBlockBreakException(itemstack, block4, ex, false, blockSelection, player);
 +					try
 +					{
@@ -520,7 +540,7 @@ index 6b3cdd0..86b2e83 100644
 +							return false;
 +						}
 +					}
- 				}
++				}
 +				stratumFailedBreakAttempts.Remove(stratumFailKey);
 +				stratumLoggedBreakRefusals.Remove(stratumFailKey);
  				if (server.WorldMap.GetChunk(blockSelection.Position) is ServerChunk serverChunk2)
@@ -528,18 +548,10 @@ index 6b3cdd0..86b2e83 100644
  					serverChunk2.BlocksRemoved++;
  					serverChunk2.DirtyForSaving = true;
  				}
-@@ -619,14 +969,120 @@ public class ServerSystemBlockSimulation : ServerSystem
- 			if (activeHotbarSlot.Itemstack == null && itemstack != null)
- 			{
- 				server.BroadcastHotbarSlot(player);
- 			}
+@@ -675,10 +1025,112 @@ public class ServerSystemBlockSimulation : ServerSystem
+ 			return true;
  		}
-+		else
-+		{
-+			return false;
-+		}
- 		player.client.IsInventoryDirty = true;
- 		return true;
+ 		return false;
  	}
  
 +	// A break that keeps failing while the block is still there must not replay
@@ -649,7 +661,7 @@ index 6b3cdd0..86b2e83 100644
  		Cuboidf[] collisionBoxes = block.GetCollisionBoxes(server.BlockAccessor, pos);
  		if (collisionBoxes == null)
  		{
-@@ -650,15 +1106,19 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -702,15 +1154,19 @@ public class ServerSystemBlockSimulation : ServerSystem
  		return false;
  	}
  
@@ -670,7 +682,7 @@ index 6b3cdd0..86b2e83 100644
  	}
  
  	private void HandleDirtyAndUpdatedBlocks()
-@@ -667,15 +1127,22 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -719,15 +1175,22 @@ public class ServerSystemBlockSimulation : ServerSystem
  		while (server.UpdatedBlocks.Count > 0 && num++ < 500)
  		{
  			BlockPos pos = server.UpdatedBlocks.Dequeue();
@@ -696,7 +708,7 @@ index 6b3cdd0..86b2e83 100644
  			List<BlockPos> list = new List<BlockPos>();
  			BlockPos result2;
  			while (!server.ModifiedBlocks.IsEmpty && server.ModifiedBlocks.TryDequeue(out result2))
-@@ -704,10 +1171,12 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -756,10 +1219,12 @@ public class ServerSystemBlockSimulation : ServerSystem
  		if (server.ModifiedBlocksMinimal.Count > 0)
  		{
  			server.SendSetBlocksPacket(server.ModifiedBlocksMinimal, 70);
@@ -709,7 +721,7 @@ index 6b3cdd0..86b2e83 100644
  			List<BlockPos> list3 = new List<BlockPos>();
  			BlockPos result4;
  			while (!server.ModifiedDecors.IsEmpty && server.ModifiedDecors.TryDequeue(out result4))
-@@ -716,17 +1185,107 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -768,17 +1233,107 @@ public class ServerSystemBlockSimulation : ServerSystem
  			}
  			server.SendSetDecorsPackets(list3);
  		}
@@ -817,7 +829,7 @@ index 6b3cdd0..86b2e83 100644
  		ConcurrentQueue<BlockPos> dirtyBlockEntities = server.DirtyBlockEntities;
  		if (!dirtyBlockEntities.IsEmpty)
  		{
-@@ -737,11 +1296,16 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -789,11 +1344,16 @@ public class ServerSystemBlockSimulation : ServerSystem
  				if (positionsDone.Add(result))
  				{
  					BlockEntity blockEntity = server.WorldMap.GetBlockEntity(result);
@@ -835,7 +847,7 @@ index 6b3cdd0..86b2e83 100644
  					{
  						noblockEntities.Add(result);
  					}
-@@ -762,28 +1326,54 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -814,28 +1374,54 @@ public class ServerSystemBlockSimulation : ServerSystem
  			foreach (Packet_BlockEntity item in blockEntitiesPacked)
  			{
  				long index3d = server.WorldMap.ChunkIndex3D(new ChunkPos(item.PosX / 32, item.PosY / 32, item.PosZ / 32));
@@ -893,7 +905,7 @@ index 6b3cdd0..86b2e83 100644
  			{
  				continue;
  			}
-@@ -812,22 +1402,32 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -864,22 +1450,32 @@ public class ServerSystemBlockSimulation : ServerSystem
  			catch (Exception e)
  			{
  				ServerMain.Logger.Error("Exception thrown in block.OnServerGameTick() for block code '{0}':", block?.Code);
@@ -927,7 +939,7 @@ index 6b3cdd0..86b2e83 100644
  			foreach (int clientId in clientIds)
  			{
  				if (!server.Clients.TryGetValue(clientId, out var value) || value.State != EnumClientState.Playing)
-@@ -862,34 +1462,116 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -914,34 +1510,116 @@ public class ServerSystemBlockSimulation : ServerSystem
  						}
  					}
  				}
@@ -1047,7 +1059,7 @@ index 6b3cdd0..86b2e83 100644
  		{
  			int num6 = rand.Next(32);
  			int num7 = rand.Next(32);
-@@ -905,10 +1587,11 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -957,10 +1635,11 @@ public class ServerSystemBlockSimulation : ServerSystem
  			if (fluid != 0)
  			{
  				tryTickBlock(server.WorldMap.Blocks[fluid], tmpPos.Set(num + num6, num2 + num8, num3 + num7));
@@ -1059,7 +1071,7 @@ index 6b3cdd0..86b2e83 100644
  	private bool tryTickBlock(Block block, BlockPos atPos)
  	{
  		if (!block.ShouldReceiveServerGameTicks(server.api.World, atPos, rand, out var extra))
-@@ -928,12 +1611,12 @@ public class ServerSystemBlockSimulation : ServerSystem
+@@ -980,12 +1659,12 @@ public class ServerSystemBlockSimulation : ServerSystem
  
  	private Packet_BlockEntity BlockEntityToPacket(BlockEntity blockEntity, FastMemoryStream ms)
  	{

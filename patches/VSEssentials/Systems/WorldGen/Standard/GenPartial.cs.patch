@@ -1,11 +1,11 @@
 diff --git a/VSEssentials/Systems/WorldGen/Standard/GenPartial.cs b/VSEssentials/Systems/WorldGen/Standard/GenPartial.cs
-index 58aa710..ccaa47a 100644
+index cb72458..531f862 100644
 --- a/VSEssentials/Systems/WorldGen/Standard/GenPartial.cs
 +++ b/VSEssentials/Systems/WorldGen/Standard/GenPartial.cs
 @@ -28,10 +28,27 @@ namespace Vintagestory.ServerMods
  
              worldheight = api.WorldManager.MapSizeY;
-             chunkRand = new LCGRandom(api.WorldManager.Seed);
+             chunkRand = new LCGRandom(api.WorldManager.SeedWorldgen);
          }
  
 +        // Stratum: makes a worker copy for one worldgen thread.
@@ -22,7 +22,7 @@ index 58aa710..ccaa47a 100644
 +
 +            worldheight = source.worldheight;
 +            airBlockId = source.airBlockId;
-+            chunkRand = new LCGRandom(api.WorldManager.Seed);
++            chunkRand = new LCGRandom(api.WorldManager.SeedWorldgen);
 +        }
 +
  

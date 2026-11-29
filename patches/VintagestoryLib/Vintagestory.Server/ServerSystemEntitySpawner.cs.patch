@@ -1,4 +1,5 @@
 diff --git a/VintagestoryLib/Vintagestory.Server/ServerSystemEntitySpawner.cs b/VintagestoryLib/Vintagestory.Server/ServerSystemEntitySpawner.cs
+index 0f37817..df4d0d2 100644
 --- a/VintagestoryLib/Vintagestory.Server/ServerSystemEntitySpawner.cs
 +++ b/VintagestoryLib/Vintagestory.Server/ServerSystemEntitySpawner.cs
 @@ -65,10 +65,19 @@ public class ServerSystemEntitySpawner : ServerSystem
@@ -9,7 +10,7 @@ diff --git a/VintagestoryLib/Vintagestory.Server/ServerSystemEntitySpawner.cs b/
  
 +	// Stratum start: reuse intermediate collections on the spawner off-thread.
 +	// All accessed exclusively from the single spawner thread (or main thread in non-multithreaded mode).
-+	private readonly List<SpawnOppurtunity> stratumSpawnOpportunities = new List<SpawnOppurtunity>();
++	private readonly List<SpawnOpportunity> stratumSpawnOpportunities = new List<SpawnOpportunity>();
 +	private readonly Dictionary<AssetLocation, int> stratumEntityCounts = new Dictionary<AssetLocation, int>();
 +	private readonly List<SpawnState> stratumSpawnStatesBuild = new List<SpawnState>();
 +	private readonly List<EntityProperties> stratumCompanionBuild = new List<EntityProperties>();
@@ -27,14 +28,14 @@ diff --git a/VintagestoryLib/Vintagestory.Server/ServerSystemEntitySpawner.cs b/
  	{
  		BlockPos blockPos = spawnPosition;
  		int mapSizeY = server.WorldMap.MapSizeY;
--		List<SpawnOppurtunity> list = new List<SpawnOppurtunity>();
-+		List<SpawnOppurtunity> list = stratumSpawnOpportunities; // Stratum: reuse field instead of allocating per chunk column
+-		List<SpawnOpportunity> list = new List<SpawnOpportunity>();
++		List<SpawnOpportunity> list = stratumSpawnOpportunities; // Stratum: reuse field instead of allocating per chunk column
  		int num = surfaceMapTryID++;
  		int seaLevel = SeaLevel;
  		int skyHeight = SkyHeight;
  		ushort[] array = heightMap;
  		Random random = rand;
-@@ -547,11 +556,11 @@ public class ServerSystemEntitySpawner : ServerSystem
+@@ -544,11 +553,11 @@ public class ServerSystemEntitySpawner : ServerSystem
  
  	private ClimateCondition GetSuitableClimateTemperatureRainfall(ServerWorldMap worldMap, RuntimeSpawnConditions sc)
  	{
@@ -47,7 +48,7 @@ diff --git a/VintagestoryLib/Vintagestory.Server/ServerSystemEntitySpawner.cs b/
  			tmpPos.Y = y;
  			return null;
  		}
-@@ -567,11 +576,13 @@ public class ServerSystemEntitySpawner : ServerSystem
+@@ -564,11 +573,13 @@ public class ServerSystemEntitySpawner : ServerSystem
  		return worldGenClimateAt;
  	}
  
@@ -62,7 +63,7 @@ diff --git a/VintagestoryLib/Vintagestory.Server/ServerSystemEntitySpawner.cs b/
  		foreach (ConnectedClient value2 in server.Clients.Values)
  		{
  			if (!value2.IsPlayingClient || value2.Entityplayer == null)
-@@ -641,11 +652,12 @@ public class ServerSystemEntitySpawner : ServerSystem
+@@ -638,11 +649,12 @@ public class ServerSystemEntitySpawner : ServerSystem
  	}
  
  	internal void ReloadSpawnStates_offthread()
@@ -76,7 +77,7 @@ diff --git a/VintagestoryLib/Vintagestory.Server/ServerSystemEntitySpawner.cs b/
  			if (!(value5.Code == null))
  			{
  				string text = value5.Attributes.GetString("originaltype");
-@@ -658,34 +670,39 @@ public class ServerSystemEntitySpawner : ServerSystem
+@@ -655,34 +667,39 @@ public class ServerSystemEntitySpawner : ServerSystem
  					dictionary.TryGetValue(quantityByGroup.Code, out value);
  					dictionary[quantityByGroup.Code] = value + 1;
  				}

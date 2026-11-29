@@ -9,7 +9,7 @@ Builds a clean working tree by laying down:
 Then applies every patch in patches/ on top.
 
 .PARAMETER Version
-Vintage Story server version to download when -ServerZip is not provided. Defaults to 1.22.7.
+Vintage Story server version to download when -ServerZip is not provided. Defaults to 1.23.0-pre.2.
 
 .PARAMETER ServerZip
 Path to an already-downloaded official server archive. If omitted, the script resolves
@@ -20,13 +20,13 @@ Force re-extract, re-decompile, and re-clone even if cached output already exist
 
 .EXAMPLE
 .\scripts\bootstrap.ps1
-.\scripts\bootstrap.ps1 -Version 1.22.7
+.\scripts\bootstrap.ps1 -Version 1.23.0-pre.2
 .\scripts\bootstrap.ps1 -Refresh
 #>
 
 [CmdletBinding()]
 param(
-    [string]$Version = '1.22.7',
+    [string]$Version = '1.23.0-pre.2',
     [string]$ServerZip,
     [switch]$Refresh
 )
@@ -34,25 +34,40 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
+# The Anego manifest lists stable and release-candidate builds only. Pre-releases are
+# pinned in forks.json (vanillaArchives) in the same shape.
+function Get-VersionEntry {
+    param([string]$Version)
+
+    $manifest = Invoke-RestMethod -Uri 'https://api.vintagestory.at/stable-unstable.json'
+    $entry = $manifest.PSObject.Properties[$Version].Value
+    if ($entry) { return $entry }
+
+    $forksPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'forks.json'
+    if (Test-Path $forksPath) {
+        $pinned = (Get-Content -Raw $forksPath | ConvertFrom-Json).vanillaArchives
+        if ($pinned) { return $pinned.PSObject.Properties[$Version].Value }
+    }
+    return $null
+}
+
 function Get-ServerArchiveInfo {
     param([string]$Version)
 
-    $manifestUrl = 'https://api.vintagestory.at/stable-unstable.json'
     $platformKey = if ($IsWindows -or [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Windows)) {
         'windowsserver'
     } else {
         'linuxserver'
     }
 
-    $manifest = Invoke-RestMethod -Uri $manifestUrl
-    $versionEntry = $manifest.PSObject.Properties[$Version].Value
+    $versionEntry = Get-VersionEntry -Version $Version
     if (-not $versionEntry) {
-        throw "Vintage Story version not found in Anego manifest: $Version"
+        throw "Vintage Story version not found in Anego manifest or forks.json vanillaArchives: $Version"
     }
 
     $archiveEntry = $versionEntry.PSObject.Properties[$platformKey].Value
     if (-not $archiveEntry) {
-        throw "Vintage Story server archive not found in Anego manifest for $platformKey $Version"
+        throw "Vintage Story server archive not found for $platformKey $Version"
     }
 
     [pscustomobject]@{
@@ -169,8 +184,7 @@ try {
         $clientTarName = "vs_client_linux-x64_$Version.tar.gz"
         $clientTarPath = Join-Path $zipCacheDir $clientTarName
         if (-not (Test-Path $clientTarPath)) {
-            $clientManifest = Invoke-RestMethod -Uri 'https://api.vintagestory.at/stable-unstable.json'
-            $clientEntry = $clientManifest.PSObject.Properties[$Version].Value.linux
+            $clientEntry = (Get-VersionEntry -Version $Version).linux
             $clientUrl = $clientEntry.urls.cdn
             Write-Host "Downloading $clientUrl"
             Invoke-WebRequest -Uri $clientUrl -OutFile $clientTarPath

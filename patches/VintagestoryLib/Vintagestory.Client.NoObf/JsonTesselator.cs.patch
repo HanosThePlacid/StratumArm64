@@ -1,0 +1,62 @@
+diff --git a/VintagestoryLib/Vintagestory.Client.NoObf/JsonTesselator.cs b/VintagestoryLib/Vintagestory.Client.NoObf/JsonTesselator.cs
+index b5778f7..44869a4 100644
+--- a/VintagestoryLib/Vintagestory.Client.NoObf/JsonTesselator.cs
++++ b/VintagestoryLib/Vintagestory.Client.NoObf/JsonTesselator.cs
+@@ -324,31 +324,46 @@ public class JsonTesselator : IBlockTesselator
+ 		public int ColorMap;
+ 
+ 		public EnumMaterialType MaterialType;
+ 	}
+ 
+-	private readonly struct PreparedUvMapping(in CustomTextureResult texture)
++	private readonly struct PreparedUvMapping
+ 	{
+-		private readonly float minU = texture.OrigMinU;
++		private readonly float minU;
+ 
+-		private readonly float minV = texture.OrigMinV;
++		private readonly float minV;
+ 
+-		private readonly float rangeU = texture.OrigMaxU - minU;
++		private readonly float rangeU;
+ 
+-		private readonly float rangeV = texture.OrigMaxV - minV;
++		private readonly float rangeV;
+ 
+-		private readonly float u = texture.TexturePosition.x1;
++		private readonly float u;
+ 
+-		private readonly float v = texture.TexturePosition.y1;
++		private readonly float v;
+ 
+-		private readonly float width = texture.TexturePosition.x2 - u;
++		private readonly float width;
+ 
+-		private readonly float height = texture.TexturePosition.y2 - v;
++		private readonly float height;
+ 
+-		private readonly bool hasRangeU = rangeU > 0.0001f;
++		private readonly bool hasRangeU;
+ 
+-		private readonly bool hasRangeV = rangeV > 0.0001f;
++		private readonly bool hasRangeV;
++
++		// Stratum: the decompiler emitted a primary constructor whose initializers read other fields; C# rejects that.
++		public PreparedUvMapping(in CustomTextureResult texture)
++		{
++			minU = texture.OrigMinU;
++			minV = texture.OrigMinV;
++			rangeU = texture.OrigMaxU - minU;
++			rangeV = texture.OrigMaxV - minV;
++			u = texture.TexturePosition.x1;
++			v = texture.TexturePosition.y1;
++			width = texture.TexturePosition.x2 - u;
++			height = texture.TexturePosition.y2 - v;
++			hasRangeU = rangeU > 0.0001f;
++			hasRangeV = rangeV > 0.0001f;
++		}
+ 
+ 		public void Remap(float sourceU, float sourceV, out float targetU, out float targetV)
+ 		{
+ 			float num = (hasRangeU ? ((sourceU - minU) / rangeU) : 0f);
+ 			float num2 = (hasRangeV ? ((sourceV - minV) / rangeV) : 0f);

@@ -1,0 +1,17 @@
+diff --git a/VintagestoryLib/Vintagestory.Client/GuiScreenMods.cs b/VintagestoryLib/Vintagestory.Client/GuiScreenMods.cs
+index 8f78e12..cb8cf3c 100644
+--- a/VintagestoryLib/Vintagestory.Client/GuiScreenMods.cs
++++ b/VintagestoryLib/Vintagestory.Client/GuiScreenMods.cs
+@@ -159,11 +159,11 @@ public class GuiScreenMods : GuiScreen
+ 		ElementBounds elementBounds = ElementBounds.FixedSize(60.0, 30.0).WithFixedPadding(10.0, 2.0).WithAlignment(EnumDialogArea.RightFixed);
+ 		ElementBounds elementBounds2 = ElementBounds.Fixed(EnumDialogArea.LeftTop, 0.0, 0.0, 690.0, 35.0);
+ 		_ = Math.Max(400.0, (double)width * 0.5) / (double)RuntimeEnv.GUIScale;
+ 		float num = (float)Math.Max(300, height) / RuntimeEnv.GUIScale;
+ 		TextExtents textExtents = CairoFont.SmallButtonText().GetTextExtents(Lang.Get("Reload Mods"));
+-		double num2 = ((TextExtents)(ref textExtents)).Width / (double)RuntimeEnv.GUIScale + 50.0;
++		double num2 = textExtents.Width / (double)RuntimeEnv.GUIScale + 50.0; // Stratum: drop the decompiler ref-cast so the file compiles
+ 		ElementComposer?.Dispose();
+ 		ElementBounds elementBounds3;
+ 		ElementComposer = dialogBase("mainmenu-mods").AddStaticText(Lang.Get("Installed mods"), CairoFont.WhiteSmallishText(), ElementBounds.Fixed(EnumDialogArea.LeftTop, 0.0, 0.0, 690.0, 40.0)).AddInset(elementBounds3 = elementBounds2.BelowCopy(0.0, 3.0).WithFixedSize(Math.Max(400.0, (double)width * 0.5) / (double)RuntimeEnv.GUIScale, num - 190f)).AddVerticalScrollbar(OnNewScrollbarvalue, ElementStdBounds.VerticalScrollbar(elementBounds3), "scrollbar")
+ 			.BeginClip(clippingBounds = elementBounds3.ForkContainingChild(3.0, 3.0, 3.0, 3.0))
+ 			.AddCellList(listBounds = clippingBounds.ForkContainingChild(0.0, 0.0, 0.0, -3.0).WithFixedPadding(5.0), createCellElem, LoadModCells(), "modstable")

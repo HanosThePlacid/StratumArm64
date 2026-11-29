@@ -44,9 +44,9 @@ inventoryTree["PlayerQuantities"] = new IntArrayAttribute(new[] { 1, 2 });
 inventoryTree["Quantities"] = new IntArrayAttribute(new[] { 1, 2 });
 displayTree["inventory"] = inventoryTree;
 StratumInventoryPrivacy.KeepDisplaySlots(displayTree, new[] { 0 });
-var displayInventory = displayTree.GetTreeAttribute("inventory");
-Check(displayInventory.GetTreeAttribute("slots").GetString("0") == "visible", "selected display slots should survive");
-Check(displayInventory.GetTreeAttribute("slots").GetString("1") == null, "unselected display slots should be hidden");
+var displayInventory = displayTree.GetTreeAttribute("inventory")!;
+Check(displayInventory.GetTreeAttribute("slots")!.GetString("0") == "visible", "selected display slots should survive");
+Check(displayInventory.GetTreeAttribute("slots")!.GetString("1") == null, "unselected display slots should be hidden");
 Check(!displayInventory.HasAttribute("PlayerQuantities"), "per-player quantities must not leak");
 Check(!displayInventory.HasAttribute("Quantities"), "loot quantities must not leak");
 

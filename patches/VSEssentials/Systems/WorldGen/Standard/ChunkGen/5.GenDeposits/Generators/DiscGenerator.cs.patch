@@ -1,9 +1,9 @@
 diff --git a/VSEssentials/Systems/WorldGen/Standard/ChunkGen/5.GenDeposits/Generators/DiscGenerator.cs b/VSEssentials/Systems/WorldGen/Standard/ChunkGen/5.GenDeposits/Generators/DiscGenerator.cs
-index 2b6633c..1cbe062 100644
+index b2ffa13..0ec5ea7 100644
 --- a/VSEssentials/Systems/WorldGen/Standard/ChunkGen/5.GenDeposits/Generators/DiscGenerator.cs
 +++ b/VSEssentials/Systems/WorldGen/Standard/ChunkGen/5.GenDeposits/Generators/DiscGenerator.cs
 @@ -206,24 +206,62 @@ namespace Vintagestory.ServerMods
-             var rnd = new LCGRandom(Api.World.Seed);
+             var rnd = new LCGRandom(Api.World.SeedWorldgen);
              absAvgQuantity = GetAbsAvgQuantity(rnd);
          }
  

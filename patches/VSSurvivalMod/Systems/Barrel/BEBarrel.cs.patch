@@ -1,8 +1,9 @@
 diff --git a/VSSurvivalMod/Systems/Barrel/BEBarrel.cs b/VSSurvivalMod/Systems/Barrel/BEBarrel.cs
-index 8b593ea..e1760df 100644
+index a0be856..33a484e 100644
 --- a/VSSurvivalMod/Systems/Barrel/BEBarrel.cs
 +++ b/VSSurvivalMod/Systems/Barrel/BEBarrel.cs
-@@ -1,6 +1,7 @@
+@@ -1,7 +1,8 @@
+ using ProperVersion;
  using System;
 +using System.Collections.Generic;
  using Vintagestory.API.Client;
@@ -10,7 +11,7 @@ index 8b593ea..e1760df 100644
  using Vintagestory.API.Config;
  using Vintagestory.API.Datastructures;
  using Vintagestory.API.MathTools;
-@@ -254,10 +255,20 @@ namespace Vintagestory.GameContent
+@@ -255,10 +256,20 @@ namespace Vintagestory.GameContent
          public void SealBarrel()
          {
              if (Sealed) return;
@@ -31,16 +32,16 @@ index 8b593ea..e1760df 100644
          }
  
  
-@@ -328,10 +339,12 @@ namespace Vintagestory.GameContent
-                 player.InventoryManager?.CloseInventory(Inventory);
-             }
+@@ -319,10 +330,12 @@ namespace Vintagestory.GameContent
  
-             if (packetid == (int)EnumBlockEntityPacketId.Open)
-             {
-+                // Stratum: Reject open requests for sealed barrels.
-+                if (Sealed) return;
-                 var perms = new BlockEntity.CachedAccessPerms(this.Api.World, this.Pos, player);
-                 if (!perms.IsInteractingPlayerAllowedTo(EnumBlockAccessFlags.Use, true, "barrel"))
-                 {
-                     // No reverting, just drop the request.
-                     return;
+                     break;
+ 
+ 
+                 case (int)EnumBlockEntityPacketId.Open:
++                    // Stratum: Reject open requests for sealed barrels.
++                    if (Sealed) break;
+                     if (!perms.TryAccessingBlockAtPos(EnumBlockAccessFlags.Use, true, "barrel"))
+                     {
+                          // No reverting, just drop the request.
+                         break;
+                     }

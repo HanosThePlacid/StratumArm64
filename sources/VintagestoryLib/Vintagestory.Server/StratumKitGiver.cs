@@ -89,7 +89,7 @@ internal static class StratumKitGiver
 			}
 
 			byte[] data = Convert.FromBase64String(entry.Base64);
-			ItemStack stack = new ItemStack(data);
+			ItemStack stack = new ItemStack(new ReadOnlySpan<byte>(data));
 			if (!stack.ResolveBlockOrItem(world))
 			{
 				return null;

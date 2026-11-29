@@ -1,5 +1,5 @@
 diff --git a/VintagestoryLib/Vintagestory.Server/ServerProgram.cs b/VintagestoryLib/Vintagestory.Server/ServerProgram.cs
-index 173a626..9cbd88d 100644
+index 65a979e..4f723d6 100644
 --- a/VintagestoryLib/Vintagestory.Server/ServerProgram.cs
 +++ b/VintagestoryLib/Vintagestory.Server/ServerProgram.cs
 @@ -4,11 +4,10 @@ using System.Runtime.InteropServices;
@@ -14,13 +14,13 @@ index 173a626..9cbd88d 100644
  
  namespace Vintagestory.Server;
  
-@@ -74,22 +73,21 @@ public class ServerProgram
+@@ -75,22 +74,21 @@ public class ServerProgram
  			GamePaths.CustomLogPath = progArgs.LogPath;
  		}
  		if (progArgs.PrintVersion)
  		{
  			Console.WriteLine();
--			Console.Write("1.22.7");
+-			Console.Write("1.23.0-pre.2");
 +			Console.Write(StratumInfo.FullName + " (Vintage Story " + StratumInfo.BaseGameVersion + ")");
  		}
  		else if (progArgs.PrintHelp)

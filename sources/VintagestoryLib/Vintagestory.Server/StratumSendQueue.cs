@@ -192,7 +192,7 @@ internal sealed class StratumSendQueue
 			player = "unidentified";
 		}
 
-		string address = connection.Address;
+		string address = connection.RemoteEndpoint?.Address?.ToString();
 		if (string.IsNullOrEmpty(address))
 		{
 			address = connection.TcpSocket?.RemoteEndPoint?.ToString() ?? "unknown";

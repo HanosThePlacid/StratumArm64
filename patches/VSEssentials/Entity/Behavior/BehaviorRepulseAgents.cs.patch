@@ -1,5 +1,5 @@
 diff --git a/VSEssentials/Entity/Behavior/BehaviorRepulseAgents.cs b/VSEssentials/Entity/Behavior/BehaviorRepulseAgents.cs
-index a571d72..de0228b 100644
+index 837987c..173f9ce 100644
 --- a/VSEssentials/Entity/Behavior/BehaviorRepulseAgents.cs
 +++ b/VSEssentials/Entity/Behavior/BehaviorRepulseAgents.cs
 @@ -1,12 +1,15 @@
@@ -18,11 +18,11 @@ index a571d72..de0228b 100644
  
  namespace Vintagestory.GameContent
  {
-@@ -191,10 +194,25 @@ namespace Vintagestory.GameContent
- 
-         public double ownPosRepulseX, ownPosRepulseY, ownPosRepulseZ;
-         public float mySize;
+@@ -196,10 +199,25 @@ namespace Vintagestory.GameContent
          protected int dimension;
+ 
+         public static double ConvervativePlayerWidth = 4f;
+         protected double clientRepulseCutoffDistanceSq;
  
 +        // Stratum: Paper-style max-entity-collisions cap. Once an entity has applied push
 +        // forces from N neighbours in a single tick we stop walking the partition for the
@@ -42,14 +42,16 @@ index a571d72..de0228b 100644
          public override void UpdateColSelBoxes()
          {
              touchdist = entity.touchDistance;
+             clientRepulseCutoffDistanceSq = Math.Pow(entity.CollisionBox.Width + ConvervativePlayerWidth, 2);
          }
+@@ -240,13 +258,32 @@ namespace Vintagestory.GameContent
+             }
  
-@@ -215,23 +233,42 @@ namespace Vintagestory.GameContent
-             if (entity.State == EnumEntityState.Inactive || !entity.IsInteractable || !movable) return;
              EntityAgent eagent = entity as EntityAgent;
              if (eagent?.MountedOn != null) return;
              if (entity.World.ElapsedMilliseconds < 2000) return;
- 
+-                        
++
 +            // Stratum: distance gate. Skip the partition walk on the server for non-player
 +            // creatures with no player nearby. Players are never gated (NearestPlayerDistance
 +            // is 0 for them) so player-on-player push is unaffected. Client path runs as before.
@@ -76,19 +78,7 @@ index a571d72..de0228b 100644
              dimension = entity.Pos.Dimension;
  
              if (cworld != null && entity != cworld.Player.Entity)
-             {
-                 WalkEntity(cworld.Player.Entity);
-             }
-             else
-             {
--                partitionUtil.WalkEntities(ownPosRepulseX, ownPosRepulseY, ownPosRepulseZ, touchdist + partitionUtil.LargestTouchDistance + 0.1, WalkEntity, IsInRangePartition, EnumEntitySearchType.Creatures);
-+                partitionUtil.WalkEntities(ownPosRepulseX, ownPosRepulseY, ownPosRepulseZ, touchdist + partitionUtil.LargestTouchDistance + 0.1, WalkEntity, null, EnumEntitySearchType.Creatures);
-             }
- 
-             if (pushVector.X == 0 && pushVector.Z == 0 && pushVector.Y == 0) return;
- 
-             pushVector.X = GameMath.Clamp(pushVector.X, -3, 3) / 30;
-@@ -282,21 +319,79 @@ namespace Vintagestory.GameContent
+@@ -321,15 +358,79 @@ namespace Vintagestory.GameContent
  
              if (ourEntity.OnGround) pushDiff *= 3;
  
@@ -109,7 +99,7 @@ index a571d72..de0228b 100644
          {
              return "repulseagents";
          }
- 
++
 +    }
 +
 +    /// <summary>
@@ -122,11 +112,9 @@ index a571d72..de0228b 100644
 +        public override bool ShouldLoad(EnumAppSide forSide) => forSide == EnumAppSide.Server;
 +
 +        public override double ExecuteOrder() => 0.05;
- 
--        private bool IsInRangePartition(Entity e, double posX, double posY, double posZ, double radiusSq)
++
 +        public override void StartServerSide(ICoreServerAPI api)
-         {
--            return true;
++        {
 +            try
 +            {
 +                Assembly libAsm = AppDomain.CurrentDomain.GetAssemblies()
@@ -167,6 +155,6 @@ index a571d72..de0228b 100644
 +                api.Logger.Warning("Stratum repulse-agents config read failed, using default cap {0}: {1}",
 +                    EntityBehaviorRepulseAgents.StratumMaxCollisionsPerEntity, e.Message);
 +            }
-         }
++        }
      }
  }

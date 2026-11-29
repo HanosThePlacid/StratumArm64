@@ -1,13 +1,13 @@
 diff --git a/VintagestoryLib/Vintagestory.Common/ChunkIlluminator.cs b/VintagestoryLib/Vintagestory.Common/ChunkIlluminator.cs
-index e2ca303..3255963 100644
+index daa20a7..3255963 100644
 --- a/VintagestoryLib/Vintagestory.Common/ChunkIlluminator.cs
 +++ b/VintagestoryLib/Vintagestory.Common/ChunkIlluminator.cs
-@@ -1,1110 +1,2112 @@
+@@ -1,1132 +1,2112 @@
  using System;
  using System.Collections.Generic;
 +using System.Collections.Concurrent;
 +using System.Runtime.CompilerServices;
-+using System.Threading;
+ using System.Threading;
  using Vintagestory.API.Client.Tesselation;
  using Vintagestory.API.Common;
  using Vintagestory.API.Datastructures;
@@ -45,93 +45,96 @@ index e2ca303..3255963 100644
 +/// </summary>
  public class ChunkIlluminator
  {
+-	private sealed class ChunkIllumWorkspace
+-	{
+-		public Stack<FastBlockPos> Stack = new Stack<FastBlockPos>();
 +	/// <summary> Maximum sunlight level for the world. </summary>
- 	private ushort defaultSunLight;
++	private ushort defaultSunLight;
  
--	private const int MAXLIGHTSPREAD = 31;
--
--	private const int VISITED_WIDTH = 63;
+-		public Stack<FastBlockPos> NeighborStack = new Stack<FastBlockPos>();
 +	private const int DARKNESS_SPREAD_WIDTH = 63;
 +	private const int DARKNESS_SPREAD_HALF = 31;
 +	private const int DARKNESS_VISITED_SIZE = DARKNESS_SPREAD_WIDTH * DARKNESS_SPREAD_WIDTH * DARKNESS_SPREAD_WIDTH; // 250047
 +	private const int DARKNESS_VISITED_CENTER = 125023;
  
+-		public BlockPos SpreadPos = new BlockPos(0);
 +	/// <summary> World dimensions in blocks along X/Y/Z axes. </summary>
- 	private int mapsizex;
--
- 	private int mapsizey;
--
- 	private int mapsizez;
++	private int mapsizex;
++	private int mapsizey;
++	private int mapsizez;
  
+-		public BlockPos DimensionAwarePos = new BlockPos(0);
+-	}
 +	/// <summary> Offsets for fast transition to neighboring blocks in the flat chunk array. </summary>
- 	private int XPlus = 1;
++	private int XPlus = 1;
 +	private int YPlus; // chunkSize * chunkSize
 +	private int ZPlus; // chunkSize
  
--	private int YPlus;
+-	private ushort defaultSunLight;
 +	private IList<Block> blockTypes; // Reference to the global array of block types
 +									 /// <summary> Chunk size in blocks (always a power of two). </summary>
 +	private int chunkSize;
  
--	private int ZPlus;
+-	private const int MAXLIGHTSPREAD = 31;
 +	// Precomputed shift/mask for chunkSize, since it's always a power of two (e.g. 32).
 +	/// <summary> Log₂(chunkSize), precomputed for shift-based division in hot loops. </summary>
 +	private int chunkSizeLog2;
 +	/// <summary> chunkSize - 1, used as bitmask for fast modulo by chunkSize. </summary>
 +	private int chunkSizeMask;
  
--	private IList<Block> blockTypes;
+-	private const int VISITED_WIDTH = 63;
 +	internal IChunkProvider chunkProvider;   // Provider for getting world chunks
 +	private IBlockAccessor readBlockAccess;  // Interface for reading blocks (needed to get light color)
  
--	private int chunkSize;
+-	private int mapsizex;
 +	/// <summary> Reusable BlockPos instances to avoid GC allocations during BFS traversal. </summary>
 +	private BlockPos tmpDiPos = new BlockPos(0);
 +	private BlockPos tmpPos = new BlockPos(0);
 +	private BlockPos tmpPos2 = new BlockPos(0);
 +	private BlockPos tmpPosDimensionAware = new BlockPos(0);
  
--	internal IChunkProvider chunkProvider;
+-	private int mapsizey;
 +	/// <summary> Array for tracking visited blocks during darkness BFS (infinite-loop protection). </summary>
 +	private int[] currentVisited;
 +	/// <summary> Current iteration ID — replaces clearing the entire currentVisited array every time. </summary>
 +	private int iteration;        // Current iteration ID (instead of clearing the currentVisited array, we just change iteration)
  
--	private IBlockAccessor readBlockAccess;
+-	private int mapsizez;
 +	/// <summary> Grid dimension constants: 2^7 = 128 (grid size for BFS), mask for fast modulo-128 operation. </summary>
 +	private const int GRID_BITS = 7;      // 2^7 = 128 (grid dimension for BFS)
 +	private const int GRID_MASK = 127;    // 0x7F (mask for fast modulo 128 operation)
  
--	private Dictionary<Vec3i, LightSourcesAtBlock> VisitedNodes = new Dictionary<Vec3i, LightSourcesAtBlock>();
+-	private int XPlus = 1;
 +	/// <summary> List of 3D grid cell indices affected by the last BFS pass. </summary>
 +	private List<int> touchedCells = new List<int>(4096); // List of grid cell indices that were affected by light
  
--	private List<NearbyLightSource> nearbyLightSources = new List<NearbyLightSource>();
+-	private int YPlus;
 +	#region Object Pools (Object pools for GC optimization)
  
--	private BlockPos tmpDiPos = new BlockPos(0);
+-	private int ZPlus;
 +	/// <summary> Object pool for QueueOfInt instances (Zero-GC optimization). </summary>
 +	private Stack<QueueOfInt> queueOfIntPool = new Stack<QueueOfInt>();
 +	private readonly object queueOfIntPoolLock = new object(); // Stratum: lock for thread-safe pool access
  
--	private BlockPos tmpPos = new BlockPos(0);
+-	private IList<Block> blockTypes;
 +	// Stratum: Object pool for dense light buffers during WorldGen
 +	private readonly Stack<int[]> lightBufferPool = new Stack<int[]>(256);
 +	private readonly object lightBufferPoolLock = new object(); // Stratum: lock for thread-safe pool access
  
--	private BlockPos tmpPosDimensionAware = new BlockPos(0);
+-	private int chunkSize;
 +	internal int[] RentLightBuffer()
 +	{
 +		lock (lightBufferPoolLock) { if (lightBufferPool.Count > 0) return lightBufferPool.Pop(); }
 +		return new int[32768];
 +	}
  
--	private int[] currentVisited;
+-	internal IChunkProvider chunkProvider;
 +	internal void ReturnLightBuffer(int[] buffer)
 +	{
 +		lock (lightBufferPoolLock) { if (lightBufferPool.Count < 512) lightBufferPool.Push(buffer); }
 +	}
-+
+ 
+-	private IBlockAccessor readBlockAccess;
 +	/// <summary> Gets a custom QueueOfInt queue from the pool and clears it. </summary>
 +	private QueueOfInt GetQueueOfInt()
 +	{
@@ -147,13 +150,16 @@ index e2ca303..3255963 100644
 +		return new QueueOfInt();
 +	}
 +	#endregion
-+
+ 
+-	private Dictionary<Vec3i, LightSourcesAtBlock> VisitedNodes = new Dictionary<Vec3i, LightSourcesAtBlock>();
 +	#region Generational Grid for Multi-Source BFS
-+
+ 
+-	private List<NearbyLightSource> nearbyLightSources = new List<NearbyLightSource>();
 +	private const int LIGHT_GRID_WIDTH = 128; // Size of the 3D grid for local light calculation
 +	private const int LIGHT_GRID_HALF = 64;
 +	private const int LIGHT_GRID_SIZE = LIGHT_GRID_WIDTH * LIGHT_GRID_WIDTH * LIGHT_GRID_WIDTH;
-+
+ 
+-	private readonly ThreadLocal<ChunkIllumWorkspace> chunkIllumWorkspaces = new ThreadLocal<ChunkIllumWorkspace>(() => new ChunkIllumWorkspace());
 +	/// <summary>
 +	/// Light grid cell structure. Uses Top-4 Tracking (stores up to 4 sources)
 +	/// to prevent the combinatorial explosion of paths when mixing multiple colored sources.
@@ -161,19 +167,22 @@ index e2ca303..3255963 100644
 +	private struct LightCell
 +	{
 +		public int generation;             // Iteration ID (allows not to clear the grid every time)
-+
+ 
+-	private BlockPos tmpDiPos = new BlockPos(0);
 +		// Top-4 slots: store source indices (src) and their current level (lvl)
 +		public int src0, src1, src2, src3;
 +		public byte lvl0, lvl1, lvl2, lvl3;
 +		public byte maxLevel;              // Maximum light level in the cell
 +		public byte trackedCount;          // How many sources are currently being tracked (from 0 to 4)
 +	}
-+
+ 
+-	private BlockPos tmpPos = new BlockPos(0);
 +	/// <summary> Flat array of the 128³ light grid. </summary>
 +	private LightCell[] lightGrid;                   // Flat array of the 3D grid
 +													 /// <summary> Buckets (queues) for BFS, divided by light level (from 31 to 1). </summary>
 +	private List<(int idx, int srcIdx)>[] buckets;   // Buckets (queues) for BFS, divided by light level (from 31 to 1)
-+
+ 
+-	private int[] currentVisited;
 +	/// <summary> Direction vectors for traversing ALLFACES neighbors in order (N, E, S, W, U, D). </summary>
 +	private static readonly int[] dx = { 0, 1, 0, -1, 0, 0 };
 +	private static readonly int[] dy = { 0, 0, 0, 0, 1, -1 };
@@ -549,7 +558,7 @@ index e2ca303..3255963 100644
  				}
  			}
 -		}
--		Dictionary<BlockPos, Block> dictionary2 = new Dictionary<BlockPos, Block>();
+-		Dictionary<FastBlockPos, Block> dictionary2 = new Dictionary<FastBlockPos, Block>();
 -		foreach (KeyValuePair<Vec3i, IWorldChunk> item in dictionary)
 -		{
 -			Vec3i key = item.Key;
@@ -575,15 +584,16 @@ index e2ca303..3255963 100644
 -				int num18 = key.Y * num + lightPosition / (num * num);
 -				int num19 = key.Z * num + lightPosition / num % num;
 -				int num20 = key.X * num + lightPosition % num;
--				dictionary2[new BlockPos(num15 + num20, num16 + num18, num17 + num19, minPos.dimension)] = blockTypes[value.Data[lightPosition]];
+-				dictionary2[new FastBlockPos(num15 + num20, num16 + num18, num17 + num19, minPos.dimension)] = blockTypes[value.Data[lightPosition]];
 +				session.chunkRefs.Remove(key);
  			}
 +
 +			lock (sunStagingPoolLock) { if (sunStagingPool.Count < 512) sunStagingPool.Push(staging); }
  		}
--		foreach (KeyValuePair<BlockPos, Block> item2 in dictionary2)
+-		BlockPos blockPos = new BlockPos(0);
+-		foreach (KeyValuePair<FastBlockPos, Block> item2 in dictionary2)
 -		{
--			byte[] lightHsv = item2.Value.GetLightHsv(readBlockAccess, item2.Key);
+-			byte[] lightHsv = item2.Value.GetLightHsv(readBlockAccess, blockPos.Set(item2.Key));
 -			PlaceBlockLight(lightHsv, item2.Key.X, item2.Key.InternalY, item2.Key.Z);
 -		}
 +
@@ -605,7 +615,9 @@ index e2ca303..3255963 100644
 -	public void Sunlight(IWorldChunk[] chunks, int chunkX, int chunkY, int chunkZ, int dim)
 +	public void Sunlight(IWorldChunk[] chunks, int chunkX, int chunkY, int chunkZ, int dim, int[][] lightBuffers = null)
  	{
- 		tmpPosDimensionAware.SetDimension(dim);
+-		BlockPos dimensionAwarePos = chunkIllumWorkspaces.Value.DimensionAwarePos;
+-		dimensionAwarePos.SetDimension(dim);
++		tmpPosDimensionAware.SetDimension(dim);
  		int num = chunkSize;
 -		if (chunkY != chunks.Length - 1)
 -		{
@@ -670,7 +682,7 @@ index e2ca303..3255963 100644
 -					int num7 = ((num - 1) * num + j) * num + i;
 -					IWorldChunk worldChunk = chunks[num6];
 -					IChunkLight lighting = chunks[num6].Lighting;
--					tmpPosDimensionAware.Set(num3 + i, num6 * num + num - 1, num4 + j);
+-					dimensionAwarePos.Set(num3 + i, num6 * num + num - 1, num4 + j);
 -					for (int num8 = num - 1; num8 >= 0; num8--)
 +					int num5 = defaultSunLight;
 +					if (chunkY != chunks.Length - 1)
@@ -681,7 +693,7 @@ index e2ca303..3255963 100644
 +
 +					for (int num6 = chunkY; num6 >= 0; num6--)
  					{
--						int lightAbsorptionAt = worldChunk.GetLightAbsorptionAt(num7, tmpPosDimensionAware, blockTypes);
+-						int lightAbsorptionAt = worldChunk.GetLightAbsorptionAt(num7, dimensionAwarePos, blockTypes);
 -						lighting.SetSunlight(num7, num5);
 -						num7 -= YPlus;
 -						if (lightAbsorptionAt > num5)
@@ -724,7 +736,7 @@ index e2ca303..3255963 100644
 +							tmpPosDimensionAware.Y--;
  						}
 -						num5 -= (ushort)lightAbsorptionAt;
--						tmpPosDimensionAware.Y--;
+-						dimensionAwarePos.Y--;
  					}
  				}
  			}
@@ -742,7 +754,10 @@ index e2ca303..3255963 100644
  	{
 +		tmpPosDimensionAware.SetDimension(dim);
  		int num = chunkSize;
--		Stack<BlockPos> stack = new Stack<BlockPos>();
+-		ChunkIllumWorkspace value = chunkIllumWorkspaces.Value;
+-		BlockPos dimensionAwarePos = value.DimensionAwarePos;
+-		Stack<FastBlockPos> stack = value.Stack;
+-		stack.Clear();
 +		int dimOffset = dim * 1024;
 +		Stack<FastBlockPos> stack = new Stack<FastBlockPos>();
  		int num2 = chunkX * num;
@@ -766,7 +781,7 @@ index e2ca303..3255963 100644
 +
 +			for (int num4 = chunkY; num4 >= 0; num4--)
  			{
--				tmpPosDimensionAware.Set(num2 + i, num4 * num + num, num3);
+-				dimensionAwarePos.Set(num2 + i, num4 * num + num, num3);
 -				for (int j = 0; j < num; j++)
 +				if (chunks[num4] == null) continue; // Null-safe
 +
@@ -780,26 +795,26 @@ index e2ca303..3255963 100644
 +				for (int i = 0; i < num; i++)
  				{
 -					int num5 = (num * num + j) * num + i;
--					tmpPosDimensionAware.Z = num3 + j;
+-					dimensionAwarePos.Z = num3 + j;
 -					for (int num6 = num - 1; num6 >= 0; num6--)
 +					tmpPosDimensionAware.Set(num2 + i, num4 * num + num, num3);
 +					for (int j = 0; j < num; j++)
  					{
 -						num5 -= YPlus;
--						tmpPosDimensionAware.Y--;
+-						dimensionAwarePos.Y--;
 -						int num7 = lighting.GetSunlight(num5) - 1;
 -						if (num7 <= 0)
--						{
--							break;
--						}
--						int lightAbsorptionAt = worldChunk.GetLightAbsorptionAt(num5, tmpPosDimensionAware, blockTypes);
--						num7 -= lightAbsorptionAt;
--						if (num7 > 0 && ((i < num - 1 && lighting.GetSunlight(num5 + XPlus) < num7) || (j < num - 1 && lighting.GetSunlight(num5 + ZPlus) < num7) || (i > 0 && lighting.GetSunlight(num5 - XPlus) < num7) || (j > 0 && lighting.GetSunlight(num5 - ZPlus) < num7)))
 +						int num5 = (num * num + j) * num + i;
 +						tmpPosDimensionAware.Z = num3 + j;
 +						for (int num6 = num - 1; num6 >= 0; num6--)
  						{
--							stack.Push(new BlockPos(num2 + i, num4 * num + num6, num3 + j, tmpPosDimensionAware.dimension));
+-							break;
+-						}
+-						int lightAbsorptionAt = worldChunk.GetLightAbsorptionAt(num5, dimensionAwarePos, blockTypes);
+-						num7 -= lightAbsorptionAt;
+-						if (num7 > 0 && ((i < num - 1 && lighting.GetSunlight(num5 + XPlus) < num7) || (j < num - 1 && lighting.GetSunlight(num5 + ZPlus) < num7) || (i > 0 && lighting.GetSunlight(num5 - XPlus) < num7) || (j > 0 && lighting.GetSunlight(num5 - ZPlus) < num7)))
+-						{
+-							stack.Push(new FastBlockPos(num2 + i, num4 * num + num6, num3 + j, dimensionAwarePos.dimension));
 -							if (stack.Count > 50)
 +							num5 -= YPlus;
 +							tmpPosDimensionAware.Y--;
@@ -810,7 +825,8 @@ index e2ca303..3255963 100644
 +
 +							int nE, nW, nS, nN;
 +							if (useBuffers)
-+							{
+ 							{
+-								SpreadSunLightInColumn(stack, chunks);
 +								nE = (i < num - 1 && buf != null) ? (buf[num5 + XPlus] & 0x1F) : 0;
 +								nS = (j < num - 1 && buf != null) ? (buf[num5 + ZPlus] & 0x1F) : 0;
 +								nW = (i > 0 && buf != null) ? (buf[num5 - XPlus] & 0x1F) : 0;
@@ -825,8 +841,7 @@ index e2ca303..3255963 100644
 +							}
 +
 +							if (nE < num7 || nS < num7 || nW < num7 || nN < num7)
- 							{
--								SpreadSunLightInColumn(stack, chunks);
++							{
 +								stack.Push(new FastBlockPos(num2 + i, num4 * num + num6, num3 + j, tmpPosDimensionAware.dimension));
 +								if (stack.Count > 50) SpreadSunLightInColumn(stack, chunks, dim, lightBuffers);
  							}
@@ -847,11 +862,16 @@ index e2ca303..3255963 100644
 -	public byte SunLightFloodNeighbourChunks(IWorldChunk[] curChunks, int chunkX, int chunkY, int chunkZ, int dimension)
 +	public byte SunLightFloodNeighbourChunks(IWorldChunk[] curChunks, int chunkX, int chunkY, int chunkZ, int dimension, int[][] lightBuffers = null)
  	{
- 		tmpPosDimensionAware.SetDimension(dimension);
+-		ChunkIllumWorkspace value = chunkIllumWorkspaces.Value;
+-		BlockPos dimensionAwarePos = value.DimensionAwarePos;
+-		dimensionAwarePos.SetDimension(dimension);
++		tmpPosDimensionAware.SetDimension(dimension);
  		int num = chunkSize;
  		byte b = 0;
--		Stack<BlockPos> stack = new Stack<BlockPos>();
--		Stack<BlockPos> stack2 = new Stack<BlockPos>();
+-		Stack<FastBlockPos> stack = value.Stack;
+-		Stack<FastBlockPos> neighborStack = value.NeighborStack;
+-		stack.Clear();
+-		neighborStack.Clear();
 +		Stack<FastBlockPos> stack = new Stack<FastBlockPos>();
 +		Stack<FastBlockPos> stack2 = new Stack<FastBlockPos>();
  		int[] array = new int[2];
@@ -954,16 +974,17 @@ index e2ca303..3255963 100644
  						int index3d2 = (array2[1] * num + num10) * num + num9;
 -						int num11 = lighting.GetSunlight(index3d2) - 1;
 -						int num12 = lighting2.GetSunlight(index3d) - 1;
--						tmpPosDimensionAware.Set(num2 + array2[0], num6 * num + array2[1], num3 + array2[2]);
--						int lightAbsorptionAt = worldChunk2.GetLightAbsorptionAt(index3d, tmpPosDimensionAware, blockTypes);
--						tmpPosDimensionAware.Set(num4 + num9, num6 * num + array2[1], num4 + num10);
--						int lightAbsorptionAt2 = worldChunk.GetLightAbsorptionAt(index3d2, tmpPosDimensionAware, blockTypes);
+-						dimensionAwarePos.Set(num2 + array2[0], num6 * num + array2[1], num3 + array2[2]);
+-						int lightAbsorptionAt = worldChunk2.GetLightAbsorptionAt(index3d, dimensionAwarePos, blockTypes);
+-						dimensionAwarePos.Set(num4 + num9, num6 * num + array2[1], num4 + num10);
+-						int lightAbsorptionAt2 = worldChunk.GetLightAbsorptionAt(index3d2, dimensionAwarePos, blockTypes);
 -						int num13 = num11 - lightAbsorptionAt2;
 -						int num14 = num12 - lightAbsorptionAt;
 -						if (num14 > num11)
 -						{
 -							lighting.SetSunlight(index3d2, num14);
--							stack2.Push(new BlockPos(num2 + num9, num6 * num + array2[1], num3 + num10, dimension));
+-							neighborStack.Push(new FastBlockPos(num2 + num9, num6 * num + array2[1], num3 + num10, dimension));
+-							b |= blockFacing.Flag;
 +
 +						int curLight = useBuffers ? (bufCur[index3d] & 0x1F) : ReadSun(stCur, lgCur, index3d);
 +						int nLight = ReadSun(stN, lgN, index3d2);
@@ -996,24 +1017,23 @@ index e2ca303..3255963 100644
 +						{
 +							WriteSun(stN, lgN, index3d2, lightArrivingAtN);
 +							stack2.Push(new FastBlockPos(num4 + num9, num6 * num + array2[1], num11 + num10, dimension));
- 							b |= blockFacing.Flag;
++							b |= blockFacing.Flag;
  						}
 -						else if (num13 > num12)
 +						else if (lightArrivingAtCur > curLight)
  						{
 -							lighting2.SetSunlight(index3d, num13);
--							stack.Push(new BlockPos(num2 + array2[0], num6 * num + array2[1], num3 + array2[2], dimension));
 +							if (useBuffers) bufCur[index3d] = (bufCur[index3d] & -32) | (lightArrivingAtCur & 0x1F);
 +							else WriteSun(stCur, lgCur, index3d, lightArrivingAtCur);
 +
-+							stack.Push(new FastBlockPos(num2 + array2[0], num6 * num + array2[1], num3 + array2[2], dimension));
+ 							stack.Push(new FastBlockPos(num2 + array2[0], num6 * num + array2[1], num3 + array2[2], dimension));
  						}
  					}
  				}
 +				if (stack2.Count > 0) SpreadSunLightInColumn(stack2, array3, dimension);
 +				if (stack.Count > 0) SpreadSunLightInColumn(stack, curChunks, dimension, lightBuffers);
  			}
--			if (stack2.Count > 0)
+-			if (neighborStack.Count > 0)
 +		}
 +		return b;
 +	}
@@ -1037,7 +1057,7 @@ index e2ca303..3255963 100644
 +
 +			while (stack.Count > 0)
  			{
--				SpreadSunLightInColumn(stack2, array3);
+-				SpreadSunLightInColumn(neighborStack, array3);
 -				for (int k = 0; k < array3.Length; k++)
 +				FastBlockPos pos = stack.Pop();
 +				int chunkX = pos.X >> chunkSizeLog2;
@@ -1163,11 +1183,12 @@ index e2ca303..3255963 100644
 +		return touchedChunks; // Returns an empty set; actual chunks will be in Flush
  	}
  
--	public void SpreadSunLightInColumn(Stack<BlockPos> stack, IWorldChunk[] chunks)
+-	public void SpreadSunLightInColumn(Stack<FastBlockPos> stack, IWorldChunk[] chunks)
 +	/// <summary> Full recalculation of light in a given cubic region </summary>
 +	public void FullRelight(BlockPos minPos, BlockPos maxPos)
  	{
  		int num = chunkSize;
+-		BlockPos spreadPos = chunkIllumWorkspaces.Value.SpreadPos;
 -		while (stack.Count > 0)
 +		Dictionary<Vec3i, IWorldChunk> dictionary = new Dictionary<Vec3i, IWorldChunk>();
 +
@@ -1193,16 +1214,16 @@ index e2ca303..3255963 100644
 +		// 2. Load and unpack all necessary chunks
 +		for (int i = num8; i <= num11; i++)
  		{
--			BlockPos blockPos = stack.Pop();
--			int num2 = blockPos.X / num;
--			int num3 = blockPos.Y / num;
--			int num4 = blockPos.Z / num;
--			int num5 = blockPos.X % num;
--			int num6 = blockPos.Y % num;
--			int num7 = blockPos.Z % num;
+-			FastBlockPos pos = stack.Pop();
+-			int num2 = pos.X / num;
+-			int num3 = pos.Y / num;
+-			int num4 = pos.Z / num;
+-			int num5 = pos.X % num;
+-			int num6 = pos.Y % num;
+-			int num7 = pos.Z % num;
 -			int index3d = (num6 * num + num7) * num + num5;
 -			IWorldChunk worldChunk = chunks[num3];
--			int lightAbsorptionAt = worldChunk.GetLightAbsorptionAt(index3d, blockPos, blockTypes);
+-			int lightAbsorptionAt = worldChunk.GetLightAbsorptionAt(index3d, spreadPos.Set(pos), blockTypes);
 -			int num8 = worldChunk.Lighting.GetSunlight(index3d) - lightAbsorptionAt - 1;
 -			if (num8 <= 0)
 +			for (int j = num9; j <= num12; j++)
@@ -1237,22 +1258,22 @@ index e2ca303..3255963 100644
 +			for (int m = num10; m <= num13; m++)
  			{
 -				Vec3i vec3i = BlockFacing.ALLNORMALI[i];
--				int num10 = blockPos.Y + vec3i.Y;
+-				int num10 = pos.Y + vec3i.Y;
 -				int num11 = num5 + vec3i.X;
 -				int num12 = num7 + vec3i.Z;
 -				if (num11 >= 0 && num10 >= 0 && num12 >= 0 && num11 < num && num10 < mapsizey && num12 < num)
 +				bool flag = false;
 +				for (int n = 0; n < array.Length; n++)
-+				{
+ 				{
+-					num3 = num10 / num;
+-					if (num3 != num9)
 +					chunk2 = chunkProvider.GetChunk(l, n + num14, m);
 +					if (chunk2 is null) flag = true;
 +					array[n] = chunk2;
 +				}
 +
 +				if (!flag) // If the chunk column is fully loaded
- 				{
--					num3 = num10 / num;
--					if (num3 != num9)
++				{
 +					// Stratum: one shared block-snapshot / sunlight-staging session across all three calls for this
 +					// column, so blocks and staged light are snapshotted once instead of once per call.
 +					// Stratum: wrapped in try/finally so an exception can no longer wedge the depth counter forever.
@@ -1272,7 +1293,7 @@ index e2ca303..3255963 100644
 +					finally
  					{
 -						worldChunk.Lighting.SetSunlight(index3d, num8);
--						stack.Push(new BlockPos(num2 * num + num11, num10, num4 * num + num12, blockPos.dimension));
+-						stack.Push(new FastBlockPos(num2 * num + num11, num10, num4 * num + num12, pos.dimension));
 +						EndSunStagingSession();
 +						EndBlockSnapshotSession();
  					}
@@ -1577,14 +1598,15 @@ index e2ca303..3255963 100644
 +							lighting.SetSunlight(idx, newSun);
 +							chunkChanged = true;
 +						}
- 					}
++					}
 +					if (chunkChanged)
 +					{
 +						touchedChunks.Add(chunkKey);
 +						chunks[cy].MarkModified();
-+					}
-+				}
-+			}
+ 					}
+ 				}
+ 			}
+-			ClearSunlightAt(queueOfInt2, centerPos, flag, queueOfInt, fastSetOfLongs);
 +
 +			// 5. Return staging arrays to the pool (Zero-GC)
 +			lock (sunStagingPoolLock)
@@ -1592,9 +1614,8 @@ index e2ca303..3255963 100644
 +				foreach (var arr in session.staging.Values)
 +				{
 +					if (sunStagingPool.Count < 512) sunStagingPool.Push(arr);
- 				}
- 			}
--			ClearSunlightAt(queueOfInt2, centerPos, flag, queueOfInt, fastSetOfLongs);
++				}
++			}
 +			session.staging.Clear();
  		}
 -		queueOfInt.Enqueue(0, 0, 0, GetSunLightFromNeighbour(posX, posY, posZ, flag));

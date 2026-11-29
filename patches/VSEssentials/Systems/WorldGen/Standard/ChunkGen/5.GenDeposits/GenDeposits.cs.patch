@@ -1,5 +1,5 @@
 diff --git a/VSEssentials/Systems/WorldGen/Standard/ChunkGen/5.GenDeposits/GenDeposits.cs b/VSEssentials/Systems/WorldGen/Standard/ChunkGen/5.GenDeposits/GenDeposits.cs
-index b6ab588..4348e32 100644
+index 81b1629..b7333f3 100644
 --- a/VSEssentials/Systems/WorldGen/Standard/ChunkGen/5.GenDeposits/GenDeposits.cs
 +++ b/VSEssentials/Systems/WorldGen/Standard/ChunkGen/5.GenDeposits/GenDeposits.cs
 @@ -26,10 +26,14 @@ namespace Vintagestory.ServerMods
@@ -58,16 +58,19 @@ index b6ab588..4348e32 100644
 -            for (int i = 0; i < Deposits.Length; i++)
 -            {
 -                DepositVariant variant = Deposits[i];
--                
--                float quantityFactor = variant.WithOreMap ? variant.GetOreMapFactor(fromChunkx, fromChunkz) : 1;
 +                for (int i = 0; i < Deposits.Length; i++)
 +                {
 +                    DepositVariant variant = Deposits[i];
  
+-                float quantityFactor = variant.WithOreMap ? variant.GetOreMapFactor(fromChunkx, fromChunkz) : 1;
++                    float quantityFactor = variant.WithOreMap ? variant.GetOreMapFactor(fromChunkx, fromChunkz) : 1;
+ 
 -                float qModified = variant.TriesPerChunk * quantityFactor * chanceMultiplier * (variant.ScaleWithWorldheight ? scaleAdjustMul : 1);
 -                int quantity = (int)qModified;
 -                quantity += chunkRand.NextInt(100) < 100 * (qModified - quantity) ? 1 : 0;
-+                    float quantityFactor = variant.WithOreMap ? variant.GetOreMapFactor(fromChunkx, fromChunkz) : 1;
++                    float qModified = variant.TriesPerChunk * quantityFactor * chanceMultiplier * (variant.ScaleWithWorldheight ? scaleAdjustMul : 1);
++                    int quantity = (int)qModified;
++                    quantity += chunkRand.NextInt(100) < 100 * (qModified - quantity) ? 1 : 0;
  
 -                while (quantity-- > 0)
 -                {
@@ -75,10 +78,6 @@ index b6ab588..4348e32 100644
 -                    long crseed = chunkRand.NextInt(10000000);
 -                    depositRand.SetWorldSeed(crseed);
 -                    depositRand.InitPositionSeed(fromChunkx, fromChunkz);
-+                    float qModified = variant.TriesPerChunk * quantityFactor * chanceMultiplier * (variant.ScaleWithWorldheight ? scaleAdjustMul : 1);
-+                    int quantity = (int)qModified;
-+                    quantity += chunkRand.NextInt(100) < 100 * (qModified - quantity) ? 1 : 0;
-+
 +                    while (quantity-- > 0)
 +                    {
 +                        tmpPos.Set(fromBaseX + chunkRand.NextInt(chunksize), -99, fromBaseZ + chunkRand.NextInt(chunksize));

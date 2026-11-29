@@ -1,8 +1,8 @@
 diff --git a/VintagestoryLib/Vintagestory.Server/ServerConfig.cs b/VintagestoryLib/Vintagestory.Server/ServerConfig.cs
-index 9dc87af..bc6bd65 100644
+index 57edcd3..a9cab7c 100644
 --- a/VintagestoryLib/Vintagestory.Server/ServerConfig.cs
 +++ b/VintagestoryLib/Vintagestory.Server/ServerConfig.cs
-@@ -4,49 +4,64 @@ using System.Drawing;
+@@ -4,28 +4,31 @@ using System.Drawing;
  using System.IO;
  using System.Linq;
  using System.Reflection;
@@ -35,6 +35,8 @@ index 9dc87af..bc6bd65 100644
  	[JsonIgnore]
  	private int maxClients;
  
+@@ -37,19 +40,27 @@ public class ServerConfig : IServerConfig
+ 
  	private bool temporaryIpBlockList;
  
  	public int? Seed;
@@ -59,16 +61,9 @@ index 9dc87af..bc6bd65 100644
  	[JsonProperty]
  	public string ConfigVersion { get; set; }
  
-+	// Stratum: retain the master server identity token so restarts update the same listing.
-+	[JsonProperty("ServerToken")]
-+	public string StratumServerToken { get; set; }
-+
  	[JsonProperty]
  	public string ServerName { get; set; }
- 
- 	[JsonProperty]
- 	public string ServerUrl { get; set; }
-@@ -197,10 +212,20 @@ public class ServerConfig : IServerConfig
+@@ -220,10 +231,20 @@ public class ServerConfig : IServerConfig
  	public List<PlayerRole> Roles { get; set; }
  
  	[JsonProperty]
@@ -88,8 +83,8 @@ index 9dc87af..bc6bd65 100644
  	public string[] ModPaths { get; set; }
  
  	[JsonProperty]
- 	public EnumProtectionLevel AntiAbuse { get; set; }
-@@ -274,11 +299,11 @@ public class ServerConfig : IServerConfig
+ 	public EnumProtectionLevel AntiAbuse
+@@ -327,11 +348,11 @@ public class ServerConfig : IServerConfig
  	public bool CorruptionProtection { get; set; }
  
  	[JsonProperty]
@@ -102,24 +97,24 @@ index 9dc87af..bc6bd65 100644
  	public int ChatRateLimitMs { get; set; }
  
  	[JsonProperty]
-@@ -343,12 +368,13 @@ public class ServerConfig : IServerConfig
+@@ -402,12 +423,13 @@ public class ServerConfig : IServerConfig
  	}
  
  	public ServerConfig()
  	{
- 		ConfigVersion = "1.7";
+ 		ConfigVersion = "1.12";
 -		ServerName = "Vintage Story Server";
 -		WelcomeMessage = Lang.GetUnformatted("survive-and-star-trek");
 +		ServerName = "Stratum Server";
 +		ServerDescription = "A Stratum-powered Vintage Story server built for secure, high-performance community play.";
 +		WelcomeMessage = "Welcome to Stratum.";
  		DefaultRoleCode = "suplayer";
- 		MasterserverUrl = "http://masterserver.vintagestory.at/api/v1/servers/";
+ 		MasterserverUrl = "https://masterserver.vintagestory.at/api/v1/servers/";
  		ModDbUrl = "https://mods.vintagestory.at/";
  		VerifyPlayerAuth = true;
  		AdvertiseServer = false;
-@@ -406,11 +432,11 @@ public class ServerConfig : IServerConfig
- 		AntiAbuseTriggerOnDurationMs = 2000;
+@@ -467,11 +489,11 @@ public class ServerConfig : IServerConfig
+ 		AntiAbuseTriggerOnBlockBreakPlaceCountSlow = 2500;
  		AntiAbuseBlockBurstAbuseBanDays = 14.0;
  		WorldConfig = new StartServerArgs
  		{
@@ -131,7 +126,7 @@ index 9dc87af..bc6bd65 100644
  			PlayStyleLangCode = "surviveandbuild-bands",
  			WorldType = "standard"
  		};
-@@ -449,39 +475,77 @@ public class ServerConfig : IServerConfig
+@@ -510,39 +532,77 @@ public class ServerConfig : IServerConfig
  		{
  			value.GrantPrivilege(privilege);
  		}
@@ -155,14 +150,14 @@ index 9dc87af..bc6bd65 100644
 +	{
 +		RolesByCode.Clear();
 +		if (Roles == null)
-+		{
+ 		{
+-			RolesByCode.Clear();
+-			foreach (PlayerRole role in Roles)
 +			return;
 +		}
 +
 +		foreach (PlayerRole role in Roles)
- 		{
--			RolesByCode.Clear();
--			foreach (PlayerRole role in Roles)
++		{
 +			if (role == null || string.IsNullOrWhiteSpace(role.Code))
 +			{
 +				continue;
@@ -191,8 +186,7 @@ index 9dc87af..bc6bd65 100644
  			}
 +
 +			RolesByCode[role.Code] = role;
- 		}
--		if (ConfigVersion == "1.0" && RolesByCode.Count == 0)
++		}
 +	}
 +
 +	private void ValidateDefaultRole()
@@ -202,7 +196,8 @@ index 9dc87af..bc6bd65 100644
 +			ServerMain.Logger.Fatal("You have configured a default group code " + DefaultRoleCode + " but no such group exists! Killing server");
 +			Environment.Exit(0);
 +			return;
-+		}
+ 		}
+-		if (ConfigVersion == "1.0" && RolesByCode.Count == 0)
 +		DefaultRole = RolesByCode[DefaultRoleCode];
 +	}
 +
@@ -226,11 +221,11 @@ index 9dc87af..bc6bd65 100644
  		{
  			foreach (KeyValuePair<string, PlayerRole> item in RolesByCode)
  			{
-@@ -531,21 +595,15 @@ public class ServerConfig : IServerConfig
- 		if (GameVersion.IsLowerVersionThan(ConfigVersion, "1.10"))
+@@ -605,21 +665,15 @@ public class ServerConfig : IServerConfig
+ 		}
+ 		if (GameVersion.IsLowerVersionThan(ConfigVersion, "1.12") && MasterserverUrl == "http://masterserver.vintagestory.at/api/v1/servers/")
  		{
- 			TryGrantPrivilege("sumod", Privilege.manageotherplayergroups);
- 			TryGrantPrivilege("crmod", Privilege.manageotherplayergroups);
+ 			MasterserverUrl = "https://masterserver.vintagestory.at/api/v1/servers/";
  		}
 -		if (!RolesByCode.ContainsKey(DefaultRoleCode))
 -		{
@@ -245,11 +240,11 @@ index 9dc87af..bc6bd65 100644
 -		DefaultRole = RolesByCode[DefaultRoleCode];
 +		ValidateDefaultRole();
  		LoadedConfigVersion = ConfigVersion;
- 		ConfigVersion = "1.10";
+ 		ConfigVersion = "1.12";
  		if (LoadedConfigVersion != ConfigVersion)
  		{
  			Save();
-@@ -592,10 +650,11 @@ public class ServerConfig : IServerConfig
+@@ -666,10 +720,11 @@ public class ServerConfig : IServerConfig
  	}
  
  	public void InitializeRoles()
@@ -261,7 +256,7 @@ index 9dc87af..bc6bd65 100644
  			Code = "suvisitor",
  			Name = "Survival Visitor",
  			Description = "Can only visit this world and chat but not use/place/break anything",
-@@ -778,32 +837,127 @@ public class ServerConfig : IServerConfig
+@@ -854,32 +909,127 @@ public class ServerConfig : IServerConfig
  			Color = Color.LightBlue,
  			DefaultGameMode = EnumGameMode.Survival,
  			AutoGrant = true

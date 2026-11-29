@@ -1,5 +1,5 @@
 diff --git a/VintagestoryLib/Vintagestory.Server/ServerSystemInventory.cs b/VintagestoryLib/Vintagestory.Server/ServerSystemInventory.cs
-index 19f5199..2853f4b 100644
+index cddd0ec..2936fae 100644
 --- a/VintagestoryLib/Vintagestory.Server/ServerSystemInventory.cs
 +++ b/VintagestoryLib/Vintagestory.Server/ServerSystemInventory.cs
 @@ -1,7 +1,8 @@
@@ -62,9 +62,9 @@ index 19f5199..2853f4b 100644
  	}
  
  	private void secureMouseSlotContents(ServerPlayer player)
-@@ -103,11 +125,12 @@ internal class ServerSystemInventory : ServerSystem
+@@ -104,11 +126,12 @@ internal class ServerSystemInventory : ServerSystem
  		string inventoryId = packet.InvOpenedClosed.InventoryId;
- 		if (player.InventoryManager.GetInventory(inventoryId, out var invFound))
+ 		if (player.InventoryManager.GetInventory(inventoryId, out InventoryBase invFound))
  		{
  			if (packet.InvOpenedClosed.Opened > 0)
  			{
@@ -76,7 +76,7 @@ index 19f5199..2853f4b 100644
  			{
  				player.InventoryManager.CloseInventory(invFound);
  			}
-@@ -132,16 +155,18 @@ internal class ServerSystemInventory : ServerSystem
+@@ -133,16 +156,18 @@ internal class ServerSystemInventory : ServerSystem
  		}
  	}
  
@@ -95,7 +95,7 @@ index 19f5199..2853f4b 100644
  			{
  				activeHotbarSlot.Itemstack.Collectible.OnBlockBreaking(value, value.CurrentBlockSelection, activeHotbarSlot, 99f, dt, value.blockBreakingCounter);
  				value.blockBreakingCounter++;
-@@ -178,14 +203,53 @@ internal class ServerSystemInventory : ServerSystem
+@@ -179,14 +204,53 @@ internal class ServerSystemInventory : ServerSystem
  			else
  			{
  				value.Entity.Controls.HandUse = EnumHandInteract.None;
@@ -149,7 +149,7 @@ index 19f5199..2853f4b 100644
  		{
  			if (!value.IsPlayingClient)
  			{
-@@ -201,51 +265,115 @@ internal class ServerSystemInventory : ServerSystem
+@@ -202,51 +266,115 @@ internal class ServerSystemInventory : ServerSystem
  				{
  					item.Itemstack?.Collectible?.UpdateAndGetTransitionStates(server, item);
  				}
@@ -210,7 +210,7 @@ index 19f5199..2853f4b 100644
  					Packet_Server slotUpdatePacket = (value2.InvNetworkUtil as InventoryNetworkUtil).getSlotUpdatePacket(value.Player, dirtySlot);
  					if (slotUpdatePacket != null)
  					{
- 						server.SendPacket(value.Id, slotUpdatePacket);
+ 						server.SendPacket(value, slotUpdatePacket);
 +						stratumSlotPacketsThisPass++;
  						ItemSlot itemSlot = value2[dirtySlot];
  						if (itemSlot != null && itemSlot == value.Player.inventoryMgr.ActiveHotbarSlot)
@@ -270,31 +270,38 @@ index 19f5199..2853f4b 100644
  	public override void OnPlayerJoin(ServerPlayer player)
  	{
  		foreach (InventoryBase value in player.inventoryMgr.Inventories.Values)
-@@ -369,11 +497,13 @@ internal class ServerSystemInventory : ServerSystem
+@@ -371,10 +499,21 @@ internal class ServerSystemInventory : ServerSystem
  				HitPosition = hitPosition,
  				Entity = value2,
  				Position = value2.Pos.XYZ
  			};
  		}
--		if (server.Config.AntiAbuse >= EnumProtectionLevel.Basic && (blockSelection != null || entitySelection != null) && !((blockSelection?.Position != null) ? ((IPlayer)player).IsInInteractionRangeOf(blockSelection.Position, 0f) : player.IsInInteractionRangeOf(entitySelection.Entity, 0f)))
 +		// Stratum: Always check both targets so a nearby block cannot hide a distant entity.
 +		if ((blockSelection != null && !StratumBlockReachGuard.IsWithinBlockInteractionRange((IPlayer)player, blockSelection.Position, 0f))
 +		    || (entitySelection != null && !player.IsInInteractionRangeOf(entitySelection.Entity, 0f)))
++		{
++			ServerMain.Logger.Audit("{0} tried to interact with {1} out of range.", player.PlayerName, (blockSelection?.Position != null) ? "a block" : "an entity");
++			if (blockSelection != null)
++			{
++				(server.GetBlock(blockSelection.Position)?.GetBlockEntity<BlockEntity>(blockSelection.Position))?.MarkDirty();
++			}
++			return;
++		}
+ 		if (server.Config.RuntimeAntiAbuse.ShouldLog())
  		{
- 			ServerMain.Logger.Audit("{0} tried to interact with {1} out of range.", player.PlayerName, (blockSelection?.Position != null) ? "a block" : "an entity");
- 			if (blockSelection != null)
+ 			if (blockPos != null)
  			{
- 				(server.GetBlock(blockSelection.Position)?.GetBlockEntity<BlockEntity>(blockSelection.Position))?.MarkDirty();
-@@ -494,10 +624,12 @@ internal class ServerSystemInventory : ServerSystem
- 		player.InventoryManager.GetInventory(createItemstack.TargetInventoryId, out var invFound);
+ 				if (!player.IsInInteractionRangeOf(new FastBlockPos(blockPos)))
+@@ -529,10 +668,12 @@ internal class ServerSystemInventory : ServerSystem
+ 		player.InventoryManager.GetInventory(createItemstack.TargetInventoryId, out InventoryBase invFound);
  		ItemSlot itemSlot = invFound?[createItemstack.TargetSlot];
  		if (player.WorldData.CurrentGameMode == EnumGameMode.Creative && itemSlot != null)
  		{
- 			ItemStack itemStack = (itemSlot.Itemstack = StackConverter.FromPacket(createItemstack.Itemstack, server));
+ 			ItemStack itemStack = StackConverter.FromPacket(createItemstack.Itemstack, server);
 +			// Stratum: A creative client must not set the hidden-contents marker.
 +			StratumInventoryPrivacy.StripHiddenContentsMarker(itemStack);
- 			itemSlot.MarkDirty();
- 			ServerMain.Logger.Audit("{0} creative mode created item stack {1}x{2}", player.PlayerName, itemStack.StackSize, itemStack.GetName());
- 		}
- 		else
- 		{
+ 			if (itemSlot.CanHold(new DummySlot(itemStack)))
+ 			{
+ 				itemSlot.Itemstack = itemStack;
+ 				itemSlot.MarkDirty();
+ 				ServerMain.Logger.Audit("{0} creative mode created item stack {1}x{2}", player.PlayerName, itemStack.StackSize, itemStack.GetName());

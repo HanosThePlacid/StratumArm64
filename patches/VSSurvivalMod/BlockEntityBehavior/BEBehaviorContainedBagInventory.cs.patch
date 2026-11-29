@@ -1,8 +1,8 @@
 diff --git a/VSSurvivalMod/BlockEntityBehavior/BEBehaviorContainedBagInventory.cs b/VSSurvivalMod/BlockEntityBehavior/BEBehaviorContainedBagInventory.cs
-index 84f0f1b..6b3c636 100644
+index ccca8f8..ecf633c 100644
 --- a/VSSurvivalMod/BlockEntityBehavior/BEBehaviorContainedBagInventory.cs
 +++ b/VSSurvivalMod/BlockEntityBehavior/BEBehaviorContainedBagInventory.cs
-@@ -99,10 +99,15 @@ public class BlockEntityContainedBagWorkspace
+@@ -120,10 +120,15 @@ public class BlockEntityContainedBagWorkspace
          dialogTitleLangCode = bagBh.DialogTitleLangCode;
          OpenSound = bagBh.OpenSound;
          CloseSound = bagBh.CloseSound;
@@ -18,7 +18,7 @@ index 84f0f1b..6b3c636 100644
          if (be.Api.World.Side == EnumAppSide.Server)
          {
              wrapperInv.SlotModified += BagInv_SlotModified;
-@@ -131,10 +136,13 @@ public class BlockEntityContainedBagWorkspace
+@@ -152,10 +157,13 @@ public class BlockEntityContainedBagWorkspace
          inv?.Dispose();
      }
  
@@ -32,7 +32,7 @@ index 84f0f1b..6b3c636 100644
              var data = BlockEntityContainerOpen.ToBytes("BlockEntityInventory", dialogTitleLangCode, 4, wrapperInv);
              ((ICoreServerAPI)be.Api).Network.SendBlockEntityPacket(
                  (IServerPlayer)byPlayer,
-@@ -154,10 +162,17 @@ public class BlockEntityContainedBagWorkspace
+@@ -180,10 +188,17 @@ public class BlockEntityContainedBagWorkspace
              obj.GetCollectibleInterface<IHeldBag>() == null)
          {
              return;
@@ -41,12 +41,12 @@ index 84f0f1b..6b3c636 100644
 +        // Stratum: roll back instead of acting on a slot packet from a player who has lost access.
 +        if (!StratumInventoryPrivacy.CanAccess(wrapperInv, player))
 +        {
-+            if (packetid < 1000) wrapperInv.InvNetworkUtil.SendInventoryRollback((IServerPlayer)player, packetid, data);
++            if (packetId < 1000) wrapperInv.InvNetworkUtil.SendInventoryRollback(player, packetId, packetData);
 +            return;
 +        }
 +
-         if (packetid < 1000)
+         switch (packetId)
          {
-             var perms = new BlockEntity.CachedAccessPerms(this.be.Api.World, this.be.Pos, player);
-             if(!perms.IsInteractingPlayerAllowedTo(EnumBlockAccessFlags.Use, true, "ground stored held bag"))
-             {
+             case < (int)EnumBlockEntityPacketId.Open:
+                 if(!perms.TryAccessingBlockAtPos(EnumBlockAccessFlags.Use, true, "ground stored held bag"))
+                 {

@@ -1,5 +1,5 @@
 diff --git a/VSEssentials/Systems/WorldGen/Standard/ChunkGen/2.GenRockStrata/GenRockStrata.cs b/VSEssentials/Systems/WorldGen/Standard/ChunkGen/2.GenRockStrata/GenRockStrata.cs
-index cb9eefa..574c98e 100644
+index 331b6d6..3453de8 100644
 --- a/VSEssentials/Systems/WorldGen/Standard/ChunkGen/2.GenRockStrata/GenRockStrata.cs
 +++ b/VSEssentials/Systems/WorldGen/Standard/ChunkGen/2.GenRockStrata/GenRockStrata.cs
 @@ -1,6 +1,7 @@
@@ -58,16 +58,12 @@ index cb9eefa..574c98e 100644
  
              // Amount of regions in all of the map
              regionMapSize = api.WorldManager.MapSizeX / (chunksize * geoProvRegionNoiseSize);
-@@ -148,27 +160,120 @@ namespace Vintagestory.ServerMods
+@@ -149,27 +161,116 @@ namespace Vintagestory.ServerMods
          float lerpMapInv;
          float chunkInRegionX;
          float chunkInRegionZ;
  
          GeologicProvinces provinces = NoiseGeoProvince.provinces;
-+
-+        // Stratum start: reusable province weights buffer to avoid allocation per block column. Reallocated only when provinces.Variants.Length changes.
-+        float[] stratumIndicesBuf;
-+        // Stratum end
 +
 +        // Stratum start: precomputed log2(chunksize) for bit-shift operations instead of division/multiplication on every Y step. chunksize is assumed to be a power of two (it always has been — 32).
 +        int chunksizeLog2;
@@ -179,37 +175,7 @@ index cb9eefa..574c98e 100644
          public void preLoad(IServerChunk[] chunks, int chunkX, int chunkZ)
          {
              mapChunk = chunks[0].MapChunk;
-@@ -192,19 +297,25 @@ namespace Vintagestory.ServerMods
-             int rockBlockId = this.rockBlockId;
- 
-             rockGroupMaxThickness[0] = rockGroupMaxThickness[1] = rockGroupMaxThickness[2] = rockGroupMaxThickness[3] = 0;
-             rockGroupCurrentThickness[0] = rockGroupCurrentThickness[1] = rockGroupCurrentThickness[2] = rockGroupCurrentThickness[3] = 0;
- 
--            float[] indices = new float[provinces.Variants.Length];
-+            // Stratum: reuse stratumIndicesBuf instead of allocating new float[] per block column. Reallocated only when provinces.Variants.Length changes.
-+            if (stratumIndicesBuf == null || stratumIndicesBuf.Length != provinces.Variants.Length)
-+            {
-+                stratumIndicesBuf = new float[provinces.Variants.Length];
-+            }
-+
-             map.WeightsAt(
-                 chunkInRegionX + lx * lerpMapInv,
-                 chunkInRegionZ + lz * lerpMapInv,
--                indices
-+                stratumIndicesBuf // Stratum: write into pre-allocated buffer instead of new allocation.
-             );
--            for (int i = 0; i < indices.Length; i++)
-+
-+            for (int i = 0; i < stratumIndicesBuf.Length; i++) // Stratum: iterate over reused buffer.
-             {
--                float w = indices[i];
-+                float w = stratumIndicesBuf[i]; // Stratum: read from reused buffer.
-                 if (w == 0) continue;
- 
-                 GeologicProvinceRockStrata[] localstrata = provinces.Variants[i].RockStrataIndexed;
- 
-                 rockGroupMaxThickness[0] += localstrata[0].ScaledMaxThickness * w;
-@@ -273,45 +384,35 @@ namespace Vintagestory.ServerMods
+@@ -280,45 +381,35 @@ namespace Vintagestory.ServerMods
                          }
                          continue;
                      }
@@ -240,8 +206,7 @@ index cb9eefa..574c98e 100644
                  }
 -                else
 -                {
-+                // Stratum end
- 
+-
 -                    int chunkY = yupper / chunksize;
 -                    int lY = yupper - chunkY * chunksize;
 -                    int localIndex3D = (chunksize * lY + lz) * chunksize + lx;
@@ -251,7 +216,8 @@ index cb9eefa..574c98e 100644
 -                    {
 -                        chunkBlockData.SetBlockUnsafe(localIndex3D, stratum.BlockId);
 -                    }
--
++                // Stratum end
+ 
 -                    yupper--;
 -                }
 +                if (stratum.GenDir == EnumStratumGenDir.BottomUp) ylower++; else yupper--;
@@ -273,7 +239,7 @@ index cb9eefa..574c98e 100644
              int index2d = chunkZ / regionChunkSize * regionMapSize + chunkX / regionChunkSize;
  
              ProvinceMapByRegion.TryGetValue(index2d, out LerpedWeightedIndex2DMap map);
-@@ -322,11 +423,12 @@ namespace Vintagestory.ServerMods
+@@ -329,11 +420,12 @@ namespace Vintagestory.ServerMods
  
          LerpedWeightedIndex2DMap CreateLerpedProvinceMap(IntDataMap2D geoMap, int regionX, int regionZ)
          {

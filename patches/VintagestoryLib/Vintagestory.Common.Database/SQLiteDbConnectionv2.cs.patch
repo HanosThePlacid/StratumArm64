@@ -1,5 +1,5 @@
 diff --git a/VintagestoryLib/Vintagestory.Common.Database/SQLiteDbConnectionv2.cs b/VintagestoryLib/Vintagestory.Common.Database/SQLiteDbConnectionv2.cs
-index 0c59a67..5581ed8 100644
+index 8f0e466..d44a95b 100644
 --- a/VintagestoryLib/Vintagestory.Common.Database/SQLiteDbConnectionv2.cs
 +++ b/VintagestoryLib/Vintagestory.Common.Database/SQLiteDbConnectionv2.cs
 @@ -1,10 +1,11 @@
@@ -14,65 +14,53 @@ index 0c59a67..5581ed8 100644
  using Vintagestory.API.Common;
  using Vintagestory.API.Config;
  using Vintagestory.API.MathTools;
-@@ -210,63 +211,78 @@ public class SQLiteDbConnectionv2 : SQLiteDBConnection, IGameDbConnection, IDisp
+@@ -360,41 +361,56 @@ public class SQLiteDbConnectionv2 : SQLiteDBConnection, IGameDbConnection, IDisp
  		}
  	}
  
- 	public byte[] GetPlayerData(string playeruid)
+ 	public byte[]? GetPlayerData(string playeruid)
  	{
--		SqliteCommand val = sqliteConn.CreateCommand();
+-		((DbParameter)(object)getPlayerDataCmd.Parameters["playeruid"]).Value = playeruid;
+-		SqliteDataReader val = getPlayerDataCmd.ExecuteReader();
 -		try
 +		// Stratum: join reads player data on the main thread while the chunk thread saves. Both must hold transactionLock or SqliteConnection.RemoveCommand throws and the server shuts down.
 +		Stopwatch stratumLockWait = Stopwatch.StartNew();
 +		lock (transactionLock)
  		{
--			((DbCommand)(object)val).CommandText = "SELECT data FROM playerdata WHERE playeruid=@playeruid";
--			((DbParameterCollection)(object)val.Parameters).Add((object)CreateParameter("playeruid", DbType.String, playeruid, (DbCommand)(object)val));
--			SqliteDataReader val2 = val.ExecuteReader();
+-			if (((DbDataReader)(object)val).Read())
 +			stratumLockWait.Stop();
 +			// One server tick is ServerConfig.TickTime, 33.333332 ms. A wait past that is a stalled join, not a reason to cap the unload writes in this change.
 +			if (stratumLockWait.Elapsed.TotalMilliseconds > 33.333332)
-+			{
+ 			{
+-				return ((DbDataReader)(object)val)["data"] as byte[];
 +				logger.Warning("Stratum: GetPlayerData waited {0:0.0} ms for the SQLite transaction lock, longer than one server tick.", stratumLockWait.Elapsed.TotalMilliseconds);
 +			}
-+			SqliteCommand val = sqliteConn.CreateCommand();
- 			try
- 			{
--				if (((DbDataReader)(object)val2).Read())
-+				((DbCommand)(object)val).CommandText = "SELECT data FROM playerdata WHERE playeruid=@playeruid";
-+				((DbParameterCollection)(object)val.Parameters).Add((object)CreateParameter("playeruid", DbType.String, playeruid, (DbCommand)(object)val));
-+				SqliteDataReader val2 = val.ExecuteReader();
-+				try
- 				{
--					return ((DbDataReader)(object)val2)["data"] as byte[];
-+					if (((DbDataReader)(object)val2).Read())
-+					{
-+						return ((DbDataReader)(object)val2)["data"] as byte[];
-+					}
-+					return null;
-+				}
-+				finally
++			((DbParameter)(object)getPlayerDataCmd.Parameters["playeruid"]).Value = playeruid;
++			SqliteDataReader val = getPlayerDataCmd.ExecuteReader();
++			try
++			{
++				if (((DbDataReader)(object)val).Read())
 +				{
-+					((IDisposable)val2)?.Dispose();
- 				}
--				return null;
- 			}
- 			finally
- 			{
--				((IDisposable)val2)?.Dispose();
++					return ((DbDataReader)(object)val)["data"] as byte[];
++				}
++				return null;
++			}
++			finally
++			{
 +				((IDisposable)val)?.Dispose();
  			}
- 		}
+-			return null;
+-		}
 -		finally
 -		{
 -			((IDisposable)val)?.Dispose();
--		}
+ 		}
  	}
  
- 	public void SetPlayerData(string playeruid, byte[] data)
+ 	public void SetPlayerData(string playeruid, byte[]? data)
  	{
 -		if (data == null)
-+		// Stratum: same lock as GetPlayerData. The nested read takes the lock again; it is re-entrant.
++		// Stratum: same lock as GetPlayerData; the shared prepared commands are not safe across threads.
 +		lock (transactionLock)
  		{
 -			using (DbCommand dbCommand = sqliteConn.CreateCommand())
@@ -90,43 +78,19 @@ index 0c59a67..5581ed8 100644
 +					return;
 +				}
  			}
--		}
--		if (GetPlayerData(playeruid) == null)
--		{
--			using (DbCommand dbCommand2 = sqliteConn.CreateCommand())
-+			if (GetPlayerData(playeruid) == null)
- 			{
--				dbCommand2.CommandText = "INSERT INTO playerdata (playeruid, data) VALUES (@playeruid,@data)";
--				dbCommand2.Parameters.Add(CreateParameter("playeruid", DbType.String, playeruid, dbCommand2));
--				dbCommand2.Parameters.Add(CreateParameter("data", DbType.Object, data, dbCommand2));
--				dbCommand2.ExecuteNonQuery();
--				return;
-+				using (DbCommand dbCommand2 = sqliteConn.CreateCommand())
-+				{
-+					dbCommand2.CommandText = "INSERT INTO playerdata (playeruid, data) VALUES (@playeruid,@data)";
-+					dbCommand2.Parameters.Add(CreateParameter("playeruid", DbType.String, playeruid, dbCommand2));
-+					dbCommand2.Parameters.Add(CreateParameter("data", DbType.Object, data, dbCommand2));
-+					dbCommand2.ExecuteNonQuery();
-+					return;
-+				}
- 			}
-+			using DbCommand dbCommand3 = sqliteConn.CreateCommand();
-+			dbCommand3.CommandText = "UPDATE playerdata set data=@data where playeruid=@playeruid";
-+			dbCommand3.Parameters.Add(CreateParameter("data", DbType.Object, data, dbCommand3));
-+			dbCommand3.Parameters.Add(CreateParameter("playeruid", DbType.String, playeruid, dbCommand3));
-+			dbCommand3.ExecuteNonQuery();
++			((DbParameter)(object)setPlayerDataCmd.Parameters["data"]).Value = data;
++			((DbParameter)(object)setPlayerDataCmd.Parameters["playeruid"]).Value = playeruid;
++			((DbCommand)(object)setPlayerDataCmd).ExecuteNonQuery();
  		}
--		using DbCommand dbCommand3 = sqliteConn.CreateCommand();
--		dbCommand3.CommandText = "UPDATE playerdata set data=@data where playeruid=@playeruid";
--		dbCommand3.Parameters.Add(CreateParameter("data", DbType.Object, data, dbCommand3));
--		dbCommand3.Parameters.Add(CreateParameter("playeruid", DbType.String, playeruid, dbCommand3));
--		dbCommand3.ExecuteNonQuery();
+-		((DbParameter)(object)setPlayerDataCmd.Parameters["data"]).Value = data;
+-		((DbParameter)(object)setPlayerDataCmd.Parameters["playeruid"]).Value = playeruid;
+-		((DbCommand)(object)setPlayerDataCmd).ExecuteNonQuery();
  	}
  
- 	public IEnumerable<byte[]> GetChunks(IEnumerable<ChunkPos> chunkpositions)
+ 	public IEnumerable<byte[]?> GetChunks(IEnumerable<ChunkPos> chunkpositions)
  	{
  		lock (transactionLock)
-@@ -318,50 +334,82 @@ public class SQLiteDbConnectionv2 : SQLiteDBConnection, IGameDbConnection, IDisp
+@@ -446,48 +462,82 @@ public class SQLiteDbConnectionv2 : SQLiteDBConnection, IGameDbConnection, IDisp
  		return ChunkExists(position, (DbCommand)(object)existsMapRegionCmd);
  	}
  
@@ -157,9 +121,8 @@ index 0c59a67..5581ed8 100644
  
  	public bool ChunkExists(ulong position, DbCommand preparedCmd)
  	{
--		using DbCommand dbCommand = preparedCmd;
--		dbCommand.Parameters["position"].Value = position;
--		using DbDataReader dbDataReader = dbCommand.ExecuteReader();
+-		preparedCmd.Parameters["position"].Value = position;
+-		using DbDataReader dbDataReader = preparedCmd.ExecuteReader();
 -		return dbDataReader.HasRows;
 +		// Stratum: writes already hold transactionLock around BeginTransaction. This read
 +		// did not, so ExecuteReader threw when a write still had a pending transaction.
@@ -174,7 +137,7 @@ index 0c59a67..5581ed8 100644
 +		}
  	}
  
- 	public byte[] GetChunk(ulong position, string tablename)
+ 	public byte[]? GetChunk(ulong position, string tablename)
  	{
 -		SqliteCommand val = sqliteConn.CreateCommand();
 -		try
@@ -204,11 +167,10 @@ index 0c59a67..5581ed8 100644
  		}
  	}
  
- 	public byte[] GetChunk(ulong position, DbCommand preparedCmd)
+ 	public byte[]? GetChunk(ulong position, DbCommand preparedCmd)
  	{
--		using DbCommand dbCommand = preparedCmd;
--		dbCommand.Parameters["position"].Value = position;
--		using DbDataReader dbDataReader = dbCommand.ExecuteReader();
+-		preparedCmd.Parameters["position"].Value = position;
+-		using DbDataReader dbDataReader = preparedCmd.ExecuteReader();
 -		byte[] result = null;
 -		if (dbDataReader.Read())
 +		// Stratum: hold transactionLock so this read does not run inside another
@@ -233,28 +195,143 @@ index 0c59a67..5581ed8 100644
  	public void DeleteChunks(IEnumerable<ChunkPos> chunkpositions)
  	{
  		DeleteChunks(chunkpositions, "chunk");
-@@ -425,15 +473,19 @@ public class SQLiteDbConnectionv2 : SQLiteDBConnection, IGameDbConnection, IDisp
- 		SetMulti(mapchunks, (DbCommand)(object)setMapChunksCmd, doZeroY: true);
+@@ -586,76 +636,92 @@ public class SQLiteDbConnectionv2 : SQLiteDBConnection, IGameDbConnection, IDisp
+ 		SetMulti(mapregions, (DbCommand)(object)setStageMapRegionCmd, doZeroY: true);
  	}
  
- 	public void SetMapRegions(IEnumerable<DbChunk> mapregions)
+ 	public void MoveStageChunks()
  	{
--		using DbCommand dbCommand = sqliteConn.CreateCommand();
--		dbCommand.CommandText = "INSERT OR REPLACE INTO mapregion (position, data) VALUES (@position,@data)";
--		dbCommand.Parameters.Add(CreateParameter("position", DbType.UInt64, 0, dbCommand));
--		dbCommand.Parameters.Add(CreateParameter("data", DbType.Object, null, dbCommand));
--		SetMulti(mapregions, dbCommand, doZeroY: true);
-+		// Stratum: create and dispose this command inside the lock. SetMulti takes it again.
+-		SqliteTransaction val = sqliteConn.BeginTransaction();
+-		try
+-		{
+-			moveStageChunkCmd.Transaction = val;
+-			((DbCommand)(object)moveStageChunkCmd).ExecuteNonQuery();
+-			((DbTransaction)(object)val).Commit();
+-		}
+-		catch
+-		{
+-			((DbTransaction)(object)val).Rollback();
+-		}
+-		finally
++		// Stratum: transactionLock, other threads use the shared commands.
 +		lock (transactionLock)
-+		{
-+			using DbCommand dbCommand = sqliteConn.CreateCommand();
-+			dbCommand.CommandText = "INSERT OR REPLACE INTO mapregion (position, data) VALUES (@position,@data)";
-+			dbCommand.Parameters.Add(CreateParameter("position", DbType.UInt64, 0, dbCommand));
-+			dbCommand.Parameters.Add(CreateParameter("data", DbType.Object, null, dbCommand));
-+			SetMulti(mapregions, dbCommand, doZeroY: true);
-+		}
+ 		{
+-			((IDisposable)val)?.Dispose();
++			SqliteTransaction val = sqliteConn.BeginTransaction();
++			try
++			{
++				moveStageChunkCmd.Transaction = val;
++				((DbCommand)(object)moveStageChunkCmd).ExecuteNonQuery();
++				((DbTransaction)(object)val).Commit();
++			}
++			catch
++			{
++				((DbTransaction)(object)val).Rollback();
++			}
++			finally
++			{
++				((IDisposable)val)?.Dispose();
++			}
+ 		}
+ 	}
+ 
+ 	public void MoveStageMapChunks()
+ 	{
+-		SqliteTransaction val = sqliteConn.BeginTransaction();
+-		try
+-		{
+-			moveStageMapChunkCmd.Transaction = val;
+-			((DbCommand)(object)moveStageMapChunkCmd).ExecuteNonQuery();
+-			((DbTransaction)(object)val).Commit();
+-		}
+-		catch
+-		{
+-			((DbTransaction)(object)val).Rollback();
+-		}
+-		finally
++		// Stratum: transactionLock, other threads use the shared commands.
++		lock (transactionLock)
+ 		{
+-			((IDisposable)val)?.Dispose();
++			SqliteTransaction val = sqliteConn.BeginTransaction();
++			try
++			{
++				moveStageMapChunkCmd.Transaction = val;
++				((DbCommand)(object)moveStageMapChunkCmd).ExecuteNonQuery();
++				((DbTransaction)(object)val).Commit();
++			}
++			catch
++			{
++				((DbTransaction)(object)val).Rollback();
++			}
++			finally
++			{
++				((IDisposable)val)?.Dispose();
++			}
+ 		}
+ 	}
+ 
+ 	public void MoveStageMapRegions()
+ 	{
+-		SqliteTransaction val = sqliteConn.BeginTransaction();
+-		try
+-		{
+-			moveStageMapRegionCmd.Transaction = val;
+-			((DbCommand)(object)moveStageMapRegionCmd).ExecuteNonQuery();
+-			((DbTransaction)(object)val).Commit();
+-		}
+-		catch
+-		{
+-			((DbTransaction)(object)val).Rollback();
+-		}
+-		finally
++		// Stratum: transactionLock, other threads use the shared commands.
++		lock (transactionLock)
+ 		{
+-			((IDisposable)val)?.Dispose();
++			SqliteTransaction val = sqliteConn.BeginTransaction();
++			try
++			{
++				moveStageMapRegionCmd.Transaction = val;
++				((DbCommand)(object)moveStageMapRegionCmd).ExecuteNonQuery();
++				((DbTransaction)(object)val).Commit();
++			}
++			catch
++			{
++				((DbTransaction)(object)val).Rollback();
++			}
++			finally
++			{
++				((IDisposable)val)?.Dispose();
++			}
+ 		}
+ 	}
+ 
+ 	public void ClearStageData()
+ 	{
+-		SqliteCommand val = sqliteConn.CreateCommand();
+-		try
+-		{
+-			((DbCommand)(object)val).CommandText = "DELETE FROM stagechunk;DELETE FROM stagemapchunk;DELETE FROM stagemapregion;;";
+-			((DbCommand)(object)val).ExecuteNonQuery();
+-		}
+-		finally
++		// Stratum: transactionLock, other threads use the shared commands.
++		lock (transactionLock)
+ 		{
+-			((IDisposable)val)?.Dispose();
++			SqliteCommand val = sqliteConn.CreateCommand();
++			try
++			{
++				((DbCommand)(object)val).CommandText = "DELETE FROM stagechunk;DELETE FROM stagemapchunk;DELETE FROM stagemapregion;;";
++				((DbCommand)(object)val).ExecuteNonQuery();
++			}
++			finally
++			{
++				((IDisposable)val)?.Dispose();
++			}
+ 		}
  	}
  
  	private void SetMulti(IEnumerable<DbChunk> chunks, DbCommand cmd, bool doZeroY)
  	{
- 		lock (transactionLock)

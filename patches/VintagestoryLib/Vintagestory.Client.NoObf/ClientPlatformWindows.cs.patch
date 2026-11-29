@@ -1,8 +1,8 @@
 diff --git a/VintagestoryLib/Vintagestory.Client.NoObf/ClientPlatformWindows.cs b/VintagestoryLib/Vintagestory.Client.NoObf/ClientPlatformWindows.cs
-index 3fd1a2c..109f02f 100644
+index c6c7730..9f1b2b0 100644
 --- a/VintagestoryLib/Vintagestory.Client.NoObf/ClientPlatformWindows.cs
 +++ b/VintagestoryLib/Vintagestory.Client.NoObf/ClientPlatformWindows.cs
-@@ -362,11 +362,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -376,11 +376,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  			//IL_006a: Unknown result type (might be due to invalid IL or missing references)
  			CursorState val = (CursorState)(value ? 2 : 0);
  			if (val != ((NativeWindow)window).CursorState && !RuntimeEnv.IsWaylandSession)
@@ -15,7 +15,7 @@ index 3fd1a2c..109f02f 100644
  			}
  			((NativeWindow)window).CursorState = val;
  		}
-@@ -544,11 +544,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -566,11 +566,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  		if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
  		{
  			LogFrameworkVersions();
@@ -28,11 +28,11 @@ index 3fd1a2c..109f02f 100644
  			FileVersionInfo versionInfo = FileVersionInfo.GetVersionInfo(text);
  			logger.Notification("OpenTK Version: " + versionInfo.FileVersion + " (" + versionInfo.Comments + ")");
  		}
-@@ -703,11 +703,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
- 		minimalGuiShaderProgram = new ShaderProgramMinimalGui();
- 		minimalGuiShaderProgram.Compile();
+@@ -751,11 +751,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  		windowsize.Width = ((NativeWindow)window).ClientSize.X;
  		windowsize.Height = ((NativeWindow)window).ClientSize.Y;
+ 		framebuffersize.Width = ((NativeWindow)window).FramebufferSize.X;
+ 		framebuffersize.Height = ((NativeWindow)window).FramebufferSize.Y;
  		GL.LineWidth(1.5f);
 -		ErrorCode error = GL.GetError();
 +		OpenTK.Graphics.OpenGL.ErrorCode error = GL.GetError();
@@ -41,8 +41,8 @@ index 3fd1a2c..109f02f 100644
  	}
  
  	public override void RebuildFrameBuffers()
-@@ -721,11 +721,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
- 		}
+@@ -774,11 +774,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+ 		doResize = Environment.TickCount + 40;
  	}
  
  	private void Window_FileDrop(FileDropEventArgs e)
@@ -54,7 +54,7 @@ index 3fd1a2c..109f02f 100644
  	private void OnWindowResize(ResizeEventArgs e)
  	{
  		doResize = Environment.TickCount + 40;
-@@ -1239,13 +1239,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -1317,13 +1317,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  			GL.TexParameter((TextureTarget)3553, (TextureParameterName)10240, 9729);
  			GL.TexParameter((TextureTarget)3553, (TextureParameterName)4100, new float[4] { 1f, 1f, 1f, 1f });
  			GL.TexParameter((TextureTarget)3553, (TextureParameterName)10242, 33069);
@@ -69,11 +69,11 @@ index 3fd1a2c..109f02f 100644
  		else
  		{
  			DrawBuffersEnum[] array3 = (DrawBuffersEnum[])(object)new DrawBuffersEnum[2]
-@@ -1284,13 +1282,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
- 		GL.TexImage2D((TextureTarget)3553, 0, (PixelInternalFormat)32856, num, num2, 0, val, (PixelType)5121, (IntPtr)IntPtr.Zero);
- 		GL.TexParameter((TextureTarget)3553, (TextureParameterName)10241, 9729);
- 		GL.TexParameter((TextureTarget)3553, (TextureParameterName)10240, 9729);
- 		GL.FramebufferTexture2D((FramebufferTarget)36160, (FramebufferAttachment)36066, (TextureTarget)3553, frameBufferRef3.ColorTextureIds[2], 0);
+@@ -1374,13 +1372,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+ 		GL.TexParameter((TextureTarget)35866, (TextureParameterName)10243, 33071);
+ 		GL.FramebufferTextureLayer((FramebufferTarget)36160, (FramebufferAttachment)36067, frameBufferRef3.ColorTextureIds[3], 0, 0);
+ 		GL.FramebufferTextureLayer((FramebufferTarget)36160, (FramebufferAttachment)36068, frameBufferRef3.ColorTextureIds[3], 0, 1);
+ 		GL.FramebufferTextureLayer((FramebufferTarget)36160, (FramebufferAttachment)36069, frameBufferRef3.ColorTextureIds[3], 0, 2);
  		GL.FramebufferTexture2D((FramebufferTarget)36160, (FramebufferAttachment)36096, (TextureTarget)3553, list[0].DepthTextureId, 0);
 -		DrawBuffersEnum[] array4 = new DrawBuffersEnum[3];
 -		RuntimeHelpers.InitializeArray(array4, (RuntimeFieldHandle)/*OpCode not supported: LdMemberToken*/);
@@ -84,7 +84,7 @@ index 3fd1a2c..109f02f 100644
  		CheckFboStatus((FramebufferTarget)36160, EnumFrameBuffer.Transparent);
  		if (SetupSSAO)
  		{
-@@ -1684,13 +1680,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -1775,13 +1771,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  			ScreenManager.FrameProfiler.Mark("rendTransp-fbbound");
  			GlDisableCullFace();
  			GlDepthMask(flag: false);
@@ -99,7 +99,7 @@ index 3fd1a2c..109f02f 100644
  			GL.BlendEquation(0, (BlendEquationMode)32774);
  			GL.BlendFunc(0, (BlendingFactorSrc)1, (BlendingFactorDest)1);
  			GL.BlendEquation(1, (BlendEquationMode)32774);
-@@ -1995,13 +1989,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -2082,13 +2076,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  			final.FrostVignetting = ShaderUniforms.FrostVignetting;
  			RenderFullscreenTriangle(screenQuad);
  			final.Stop();
@@ -114,7 +114,7 @@ index 3fd1a2c..109f02f 100644
  			else
  			{
  				array = (DrawBuffersEnum[])(object)new DrawBuffersEnum[2]
-@@ -2062,12 +2054,12 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -2149,12 +2141,12 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  		//IL_0001: Unknown result type (might be due to invalid IL or missing references)
  		//IL_0006: Unknown result type (might be due to invalid IL or missing references)
  		//IL_0007: Unknown result type (might be due to invalid IL or missing references)
@@ -129,7 +129,7 @@ index 3fd1a2c..109f02f 100644
  			return;
  		case 1:
  			throw new Exception("FBO " + fbtype + ": One or more attachment points are not framebuffer attachment complete. This could mean there’s no texture attached or the format isn’t renderable. For color textures this means the base format must be RGB or RGBA and for depth textures it must be a DEPTH_COMPONENT format. Other causes of this error are that the width or height is zero or the z-offset is out of range in case of render to volume.");
-@@ -2082,22 +2074,22 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -2169,22 +2161,22 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  		case 7:
  			throw new Exception("FBO " + fbtype + ": The attachment point referenced by GL.ReadBuffers() doesn’t have an attachment.");
  		case 8:
@@ -154,7 +154,7 @@ index 3fd1a2c..109f02f 100644
  				throw new Exception(string.Format("{0} - OpenGL threw an error: {1}", (errmsg == null) ? "" : (errmsg + " "), error));
  			}
  		}
-@@ -2109,11 +2101,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -2196,11 +2188,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  		//IL_0005: Unknown result type (might be due to invalid IL or missing references)
  		//IL_0006: Unknown result type (might be due to invalid IL or missing references)
  		//IL_0050: Unknown result type (might be due to invalid IL or missing references)
@@ -167,7 +167,7 @@ index 3fd1a2c..109f02f 100644
  			string arg = (ClientSettings.GlDebugMode ? "" : ". Enable Gl Debug Mode in the settings or clientsettings.json to track this error");
  			string message = string.Format("{0} - OpenGL threw an error: {1}{2}", (errmsg == null) ? "" : (errmsg + " "), error, arg);
  			Logger.Error(message);
-@@ -2127,14 +2119,14 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -2214,14 +2206,14 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  	public unsafe override string GlGetError()
  	{
  		//IL_0000: Unknown result type (might be due to invalid IL or missing references)
@@ -184,7 +184,20 @@ index 3fd1a2c..109f02f 100644
  	}
  
  	public override string GetGLShaderVersionString()
-@@ -2535,11 +2527,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -2429,11 +2421,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+ 	}
+ 
+ 	public override void GlGenerateTex2DMipmaps()
+ 	{
+ 		int num = default(int);
+-		GL.GetTexParameter((TextureTarget)3553, (GetTextureParameter)33084, ref num);
++		GL.GetTexParameter((TextureTarget)3553, (GetTextureParameter)33084, out num);
+ 		GL.TexParameter((TextureTarget)3553, (TextureParameterName)33084, 0);
+ 		GL.GenerateMipmap((GenerateMipmapTarget)3553);
+ 		GL.TexParameter((TextureTarget)3553, (TextureParameterName)33084, num);
+ 	}
+ 
+@@ -2640,11 +2632,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  	{
  		if (ENABLE_MIPMAPS)
  		{
@@ -195,9 +208,9 @@ index 3fd1a2c..109f02f 100644
  			if (num > 0)
  			{
  				GL.TexParameter((TextureTarget)3553, (TextureParameterName)10241, 9986);
- 				GL.GenerateMipmap((GenerateMipmapTarget)3553);
+ 				GlGenerateTex2DMipmaps();
  				GL.TexParameter((TextureTarget)3553, (TextureParameterName)34049, 0f);
-@@ -2579,11 +2571,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -2685,11 +2677,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  	public override int GlGetMaxTextureSize()
  	{
  		int result = 1024;
@@ -210,7 +223,7 @@ index 3fd1a2c..109f02f 100644
  		{
  		}
  		return result;
-@@ -2616,11 +2608,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -2722,11 +2714,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  		//IL_0016: Unknown result type (might be due to invalid IL or missing references)
  		VAO vAO = (VAO)modelRef;
  		BufferAccessMask val = (BufferAccessMask)34;
@@ -223,7 +236,7 @@ index 3fd1a2c..109f02f 100644
  		if (data.xyz != null)
  		{
  			updateVAO(data.xyz, data.XyzOffset, data.XyzCount, vAO.xyzVboId, vAO.xyzPtr, persistent);
-@@ -3243,11 +3235,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -3349,11 +3341,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  		}
  		VAO vAO = (VAO)modelRef;
  		BufferAccessMask val = (BufferAccessMask)34;
@@ -236,7 +249,7 @@ index 3fd1a2c..109f02f 100644
  		int verticesCount = data.VerticesCount;
  		if (facedataBuffer == null || facedataBuffer.Length < verticesCount / 4)
  		{
-@@ -3452,14 +3444,14 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -3575,14 +3567,14 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  			for (int i = 0; i < val.Height; i++)
  			{
  				for (int j = 0; j < val.Width; j++)
@@ -255,7 +268,7 @@ index 3fd1a2c..109f02f 100644
  			}
  			preLoadedCursors[cursorCoode] = new MouseCursor(hotx, hoty, val.Width, val.Height, array);
  			((SKNativeObject)val).Dispose();
-@@ -3549,11 +3541,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -3672,11 +3664,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  
  	private void Mouse_Move(MouseMoveEventArgs e)
  	{
@@ -268,32 +281,40 @@ index 3fd1a2c..109f02f 100644
  
  	private void SetMousePosition(float x, float y)
  	{
-@@ -3563,21 +3555,21 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
- 		{
- 			mouseY += ClientSettings.WeirdMacOSMouseYOffset;
+@@ -3690,16 +3682,16 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+ 			mouseX = x;
+ 			mouseY = y;
  		}
  	}
  
 -	private void Mouse_WheelChanged(MouseWheelEventArgs e)
 +	private void Mouse_WheelChanged(OpenTK.Windowing.Common.MouseWheelEventArgs e)
  	{
+ 		long num = EllapsedMs - lastScrollMs;
+ 		lastScrollMs = EllapsedMs;
+-		float num2 = ((MouseWheelEventArgs)(ref e)).OffsetX * ClientSettings.MouseWheelSensivity;
+-		float num3 = ((MouseWheelEventArgs)(ref e)).OffsetY * ClientSettings.MouseWheelSensivity;
++		float num2 = e.OffsetX * ClientSettings.MouseWheelSensivity;
++		float num3 = e.OffsetY * ClientSettings.MouseWheelSensivity;
+ 		accumScrollDeltaX += num2;
+ 		accumScrollDeltaY += num3;
+ 		bool isFresh = false;
+ 		if (num > 17)
+ 		{
+@@ -3707,11 +3699,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+ 			accumScrollDeltaX = num2;
+ 			accumScrollDeltaY = num3;
+ 		}
  		foreach (MouseEventHandler mouseEventHandler in mouseEventHandlers)
  		{
--			float num = ((MouseWheelEventArgs)(ref e)).OffsetY * ClientSettings.MouseWheelSensivity;
-+			float num = e.OffsetY * ClientSettings.MouseWheelSensivity;
- 			if (RuntimeEnv.OS == OS.Mac)
- 			{
- 				num = GameMath.Clamp(num, -1f, 1f);
- 			}
- 			prevWheelValue += num;
 -			MouseWheelEventArgs e2 = new MouseWheelEventArgs
 +			Vintagestory.API.Client.MouseWheelEventArgs e2 = new Vintagestory.API.Client.MouseWheelEventArgs
  			{
- 				delta = (int)num,
- 				deltaPrecise = (int)num,
- 				value = (int)prevWheelValue,
- 				valuePrecise = prevWheelValue
-@@ -3589,93 +3581,93 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+ 				delta = (int)num3,
+ 				deltaPrecise = num3,
+ 				value = (int)EllapsedMs,
+ 				valuePrecise = EllapsedMs,
+@@ -3730,93 +3722,93 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  	private void Mouse_ButtonDown(MouseButtonEventArgs e)
  	{
  		//IL_0002: Unknown result type (might be due to invalid IL or missing references)
@@ -405,7 +426,7 @@ index 3fd1a2c..109f02f 100644
  	}
  
  	public override MouseEvent CreateMouseEvent(EnumMouseButton button)
-@@ -3710,11 +3702,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -3851,11 +3843,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  			text = text.Insert(startIndex, shader.PrefixCode);
  		}
  		GL.ShaderSource(num, text);
@@ -418,7 +439,7 @@ index 3fd1a2c..109f02f 100644
  			string shaderInfoLog = GL.GetShaderInfoLog(num);
  			logger.Error("Shader compile error in {0} {1}", shader.Filename, shaderInfoLog.TrimEnd());
  			logger.VerboseDebug("{0}", text);
-@@ -3737,11 +3729,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
+@@ -3878,11 +3870,11 @@ public sealed class ClientPlatformWindows : ClientPlatformAbstract
  		{
  			GL.BindAttribLocation(program.ProgramId, attribute.Key, attribute.Value);
  		}

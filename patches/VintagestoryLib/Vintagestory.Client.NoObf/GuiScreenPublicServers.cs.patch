@@ -1,11 +1,11 @@
 diff --git a/VintagestoryLib/Vintagestory.Client.NoObf/GuiScreenPublicServers.cs b/VintagestoryLib/Vintagestory.Client.NoObf/GuiScreenPublicServers.cs
-index 52c20d6..70d8767 100644
+index fc1819b..4c8715f 100644
 --- a/VintagestoryLib/Vintagestory.Client.NoObf/GuiScreenPublicServers.cs
 +++ b/VintagestoryLib/Vintagestory.Client.NoObf/GuiScreenPublicServers.cs
-@@ -83,17 +83,17 @@ public class GuiScreenPublicServers : GuiScreen
+@@ -86,17 +86,17 @@ public class GuiScreenPublicServers : GuiScreen
  		ElementBounds elementBounds = ElementBounds.FixedSize(60.0, 30.0).WithFixedPadding(10.0, 2.0);
  		ElementBounds elementBounds2 = ElementBounds.Fixed(EnumDialogArea.LeftTop, 0.0, 0.0, 690.0, 35.0);
- 		_ = Math.Max(400.0, (double)width * 0.5) / (double)ClientSettings.GUIScale;
+ 		_ = Math.Max(400.0, (double)width * 0.5) / (double)RuntimeEnv.GUIScale;
  		string text = Lang.Get("Password protected");
  		TextExtents textExtents = CairoFont.WhiteSmallText().GetTextExtents(text);
 -		double num = ((TextExtents)(ref textExtents)).Width / (double)RuntimeEnv.GUIScale;

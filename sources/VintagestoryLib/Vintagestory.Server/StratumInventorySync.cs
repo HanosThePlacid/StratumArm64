@@ -136,8 +136,7 @@ internal static class StratumInventorySync
 		{
 			ServerChunkWithCoord chunk = chunks[i];
 			if (!chunk.pos.Equals(chunkPos)) continue;
-			chunk.chunk.BlockEntities.TryGetValue(pos, out BlockEntity blockEntity);
-			return blockEntity;
+			return chunk.chunk.GetLocalBlockEntityAtBlockPos(pos);
 		}
 		return null;
 	}
@@ -177,9 +176,9 @@ internal static class StratumInventorySync
 			else if (id == stackAttributeId) attribute = new ItemstackAttribute();
 			else if (id == treeArrayAttributeId) attribute = new TreeArrayAttribute();
 			else continue;
-			using var input = new BinaryReader(new MemoryStream(data[i]));
+			var input = new BinarySpanReader(data[i]);
 			input.ReadByte();
-			attribute.FromBytes(input);
+			attribute.FromBytes(ref input);
 			IAttribute filtered = StratumInventoryPrivacy.GetPublicAttribute(attribute);
 			if (ReferenceEquals(attribute, filtered)) continue;
 			using var stream = new MemoryStream();

@@ -140,8 +140,8 @@ internal class ServerSystemStratum : ServerSystem
 		int trimmed = 0;
 		trimmed += StratumTrimDict(reg.mountableEntries);
 		trimmed += StratumTrimDict(reg.inventoryClassToTypeMapping);
-		trimmed += StratumTrimDict(reg.RecipeRegistryToTypeMapping);
-		trimmed += StratumTrimDict(reg.TypeToRecipeRegistryMapping);
+		trimmed += StratumTrimDict(reg.CustomRegistryToTypeMapping);
+		trimmed += StratumTrimDict(reg.TypeToCustomRegistryMapping);
 		trimmed += StratumTrimDict(reg.BlockClassToTypeMapping);
 		trimmed += StratumTrimDict(reg.blockbehaviorToTypeMapping);
 		trimmed += StratumTrimDict(reg.blockentitybehaviorToTypeMapping);

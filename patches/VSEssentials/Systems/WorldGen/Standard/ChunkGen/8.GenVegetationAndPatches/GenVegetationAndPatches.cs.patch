@@ -1,5 +1,5 @@
 diff --git a/VSEssentials/Systems/WorldGen/Standard/ChunkGen/8.GenVegetationAndPatches/GenVegetationAndPatches.cs b/VSEssentials/Systems/WorldGen/Standard/ChunkGen/8.GenVegetationAndPatches/GenVegetationAndPatches.cs
-index aadf540..6f1c45c 100644
+index c5370a3..ed7d20b 100644
 --- a/VSEssentials/Systems/WorldGen/Standard/ChunkGen/8.GenVegetationAndPatches/GenVegetationAndPatches.cs
 +++ b/VSEssentials/Systems/WorldGen/Standard/ChunkGen/8.GenVegetationAndPatches/GenVegetationAndPatches.cs
 @@ -47,10 +47,17 @@ namespace Vintagestory.ServerMods
@@ -32,7 +32,7 @@ index aadf540..6f1c45c 100644
 +            var blockPatchRandom = stratumBlockPatchRandom ??= new LCGRandom();
  
              // get temp pos to check if we need a story location patch or a regular one
-             patchIterRandom.SetWorldSeed(sapi.WorldManager.Seed - subSeed);
+             patchIterRandom.SetWorldSeed(sapi.WorldManager.SeedWorldgen - subSeed);
              patchIterRandom.InitPositionSeed(chunkX, chunkZ);
  
 @@ -366,11 +373,11 @@ namespace Vintagestory.ServerMods
@@ -46,7 +46,7 @@ index aadf540..6f1c45c 100644
  
              while (triesShrubs > 0)
              {
-                 shrubTryRandom.SetWorldSeed(sapi.World.Seed - subSeed + triesShrubs);
+                 shrubTryRandom.SetWorldSeed(sapi.World.SeedWorldgen - subSeed + triesShrubs);
                  shrubTryRandom.InitPositionSeed(chunkX, chunkZ);
 @@ -429,11 +436,11 @@ namespace Vintagestory.ServerMods
              Block block;
@@ -58,6 +58,6 @@ index aadf540..6f1c45c 100644
 +            var treeTryRandom = stratumTreeTryRandom ??= new LCGRandom();
              while (triesTrees > 0)
              {
-                 treeTryRandom.SetWorldSeed(sapi.World.Seed - subSeed + triesTrees);
+                 treeTryRandom.SetWorldSeed(sapi.World.SeedWorldgen - subSeed + triesTrees);
                  treeTryRandom.InitPositionSeed(chunkX, chunkZ);
                  triesTrees--;

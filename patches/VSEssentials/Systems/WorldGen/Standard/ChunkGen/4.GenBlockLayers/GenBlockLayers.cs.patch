@@ -1,5 +1,5 @@
 diff --git a/VSEssentials/Systems/WorldGen/Standard/ChunkGen/4.GenBlockLayers/GenBlockLayers.cs b/VSEssentials/Systems/WorldGen/Standard/ChunkGen/4.GenBlockLayers/GenBlockLayers.cs
-index 55b134c..011ba18 100644
+index 15c9f92..06de8c9 100644
 --- a/VSEssentials/Systems/WorldGen/Standard/ChunkGen/4.GenBlockLayers/GenBlockLayers.cs
 +++ b/VSEssentials/Systems/WorldGen/Standard/ChunkGen/4.GenBlockLayers/GenBlockLayers.cs
 @@ -14,10 +14,14 @@ namespace Vintagestory.ServerMods
@@ -63,7 +63,7 @@ index 55b134c..011ba18 100644
 +            api = source.api;
 +            LoadGlobalConfig(api);
 +            BlockLayersIds = new List<int>();
-+            rnd = new LCGRandom(api.WorldManager.Seed);
++            rnd = new LCGRandom(api.WorldManager.SeedWorldgen);
 +            mapheight = source.mapheight;
 +            grassDensity = source.grassDensity;
 +            grassHeight = source.grassHeight;

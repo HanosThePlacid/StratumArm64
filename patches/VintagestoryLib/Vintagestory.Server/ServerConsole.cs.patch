@@ -1,5 +1,5 @@
 diff --git a/VintagestoryLib/Vintagestory.Server/ServerConsole.cs b/VintagestoryLib/Vintagestory.Server/ServerConsole.cs
-index d83f277..35b1da6 100644
+index 3839054..6d9a17f 100644
 --- a/VintagestoryLib/Vintagestory.Server/ServerConsole.cs
 +++ b/VintagestoryLib/Vintagestory.Server/ServerConsole.cs
 @@ -26,28 +26,38 @@ public class ServerConsole
@@ -37,12 +37,12 @@ index d83f277..35b1da6 100644
  			}
  			string inputCopy = input.Trim();
 +			StratumConsole.ClearSubmittedInput();
- 			server.EnqueueMainThreadTask(delegate
+ 			if (inputCopy == "/stop")
  			{
- 				if (server.RunPhase == EnumServerRunPhase.Standby)
+ 				if (server.RunPhase > EnumServerRunPhase.Standby && server.RunPhase < EnumServerRunPhase.RunGame)
  				{
- 					if (inputCopy == "/stop")
-@@ -66,10 +76,49 @@ public class ServerConsole
+ 					server.exitState.Mode = EnumExitMode.SoftExit;
+@@ -74,10 +84,49 @@ public class ServerConsole
  			});
  			input = string.Empty;
  		}

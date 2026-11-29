@@ -1,8 +1,8 @@
 diff --git a/VintagestoryLib/Vintagestory.Server/ServerMain.cs b/VintagestoryLib/Vintagestory.Server/ServerMain.cs
-index 6f69cd3..31b2632 100644
+index d9d9c77..c08132c 100644
 --- a/VintagestoryLib/Vintagestory.Server/ServerMain.cs
 +++ b/VintagestoryLib/Vintagestory.Server/ServerMain.cs
-@@ -27,10 +27,13 @@ using VintagestoryLib.Server.Systems;
+@@ -28,10 +28,13 @@ using VintagestoryLib.Server.Systems;
  
  namespace Vintagestory.Server;
  
@@ -16,7 +16,7 @@ index 6f69cd3..31b2632 100644
  	public static IXPlatformInterface xPlatInterface;
  
  	public GameExitState exitState;
-@@ -184,10 +187,12 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -183,10 +186,12 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  
  	public string[] RawCmdLineArgs;
  
@@ -29,11 +29,11 @@ index 6f69cd3..31b2632 100644
  	internal object suspendLock = new object();
  
  	private int subsequentSuspendFailures;
-@@ -236,13 +241,30 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -241,13 +246,29 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  
- 	internal ConcurrentQueue<ReceivedClientPacket> ClientPackets = new ConcurrentQueue<ReceivedClientPacket>();
+ 	private readonly Packet_Server completeServerQueryAnswerPacket;
  
- 	internal List<int> DisconnectedClientsThisTick = new List<int>();
+ 	private byte[] currentServerQueryAnswerSerialized = Array.Empty<byte>();
  
 +	// Stratum: cache these arrays so hot paths do not rebuild them over and over. An entry is immutable and
 +	// replaced whole with one reference write, never edited in place. It is valid until the next pass
@@ -45,7 +45,6 @@ index 6f69cd3..31b2632 100644
 +	private int stratumPlayersVersion;
 +	// Stratum: cached admitted client count. Incremented at admission, decremented at disconnect.
 +	private int stratumAdmittedClientCount;
-+
  	[ThreadStatic]
  	private static BoxedPacket reusableBuffer;
  
@@ -60,19 +59,8 @@ index 6f69cd3..31b2632 100644
  	internal bool doNetBenchmark;
  
  	internal SortedDictionary<int, int> packetBenchmark = new SortedDictionary<int, int>();
-@@ -255,14 +277,42 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -266,10 +287,31 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  
- 	internal SortedDictionary<int, int> udpPacketBenchmarkBytes = new SortedDictionary<int, int>();
- 
- 	private readonly BoxedPacket_ServerAssets serverAssetsPacket = new BoxedPacket_ServerAssets();
- 
-+	// Stratum: the assets packet never changes. Compress it once and copy that buffer per join.
-+	private readonly object stratumServerAssetsCompressLock = new object();
-+
-+	private byte[] stratumCompressedServerAssets;
-+
-+	internal int stratumServerAssetsCompressions;
-+
  	private bool serverAssetsSentLocally;
  
  	private bool worldMetaDataPacketAlreadySentToSinglePlayer;
@@ -103,7 +91,7 @@ index 6f69cd3..31b2632 100644
  	internal long lastCalendarFullUpdateSentToClient;
  
  	internal long lastCalendarUpdateSentToClient;
-@@ -337,11 +387,12 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -346,11 +388,12 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  
  	public string SavegameIdentifier => SaveGameData.SavegameIdentifier;
  
@@ -117,7 +105,7 @@ index 6f69cd3..31b2632 100644
  	{
  		get
  		{
-@@ -413,16 +464,73 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -424,16 +467,73 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  
  	public string WorldName => SaveGameData.WorldName;
  
@@ -139,8 +127,7 @@ index 6f69cd3..31b2632 100644
 +			{
 +				return cache.Players;
 +			}
- 
--	public IPlayer[] AllPlayers => PlayersByUid.Values.ToArray();
++
 +			// Stratum: build in locals, then publish the array together with its keys.
 +			ICollection<ConnectedClient> clients = Clients.Values;
 +			List<ServerPlayer> players = new List<ServerPlayer>(clients.Count);
@@ -158,7 +145,8 @@ index 6f69cd3..31b2632 100644
 +			return result;
 +		}
 +	}
-+
+ 
+-	public IPlayer[] AllPlayers => PlayersByUid.Values.ToArray();
 +	public IPlayer[] AllPlayers
 +	{
 +		get
@@ -196,12 +184,12 @@ index 6f69cd3..31b2632 100644
  
  	IClassRegistryAPI IWorldAccessor.ClassRegistry => api.ClassRegistry;
  
-@@ -516,11 +624,16 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
- 	{
- 		ServerPlayer player = client.Player;
+@@ -530,11 +630,16 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		player.Entity.WatchedAttributes.MarkAllDirty();
  		client.State = EnumClientState.Connected;
  		client.MillisecsAtConnect = totalUnpausedTime.ElapsedMilliseconds;
+ 		Interlocked.Increment(ref CurrentServerQueryAnswer.PlayerCount);
+ 		UpdateServerQueryAnswer();
 -		joinLeaveDeathMessage(Lang.Get("player-joined", player.PlayerName), EnumChatType.JoinLeave, player);
 +		// Stratum #312: a vanished player's reconnect must not announce itself. RestoreVanishedState
 +		// runs in FinalizePlayerIdentification, so the state is already correct by the time this runs.
@@ -214,7 +202,7 @@ index 6f69cd3..31b2632 100644
  		string message;
  		try
  		{
-@@ -529,10 +642,11 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -543,10 +648,11 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		catch (Exception)
  		{
  			Logger.Warning("Error formatting welcome message: \"" + text.Replace("{", "{{").Replace("}", "}}") + "\" for player " + player.PlayerName);
@@ -226,44 +214,25 @@ index 6f69cd3..31b2632 100644
  		if (Config.RepairMode)
  		{
  			SendMessage(player, GlobalConstants.GeneralChatGroup, "Server is in repair mode, you are now in spectator mode. If you are not already there, fly to the area that crashes and let the chunks load, then exit the game and run in normal mode.", EnumChatType.Notification);
-@@ -617,21 +731,25 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
- 		{
- 			ReplyMessage(client.Player, "No such target client found.", EnumChatType.CommandError);
+@@ -639,11 +745,12 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  			return;
  		}
- 		ServerWorldPlayerData worldData = clientByUID.WorldData;
--		worldData.DesiredViewDistance = requestModeChange.ViewDistance;
+ 		bool num = PlayerHasPrivilege(id, Privilege.freemove);
+ 		bool flag = PlayerHasPrivilege(id, Privilege.gamemode);
+ 		bool flag2 = PlayerHasPrivilege(id, Privilege.pickingrange);
 -		if (worldData.Viewdistance != requestModeChange.ViewDistance)
 +		// Stratum: Only the requesting player may change their view distance.
-+		if (playerUID == client.WorldData.PlayerUID)
++		if (playerUID == client.WorldData.PlayerUID && worldData.Viewdistance != requestModeChange.ViewDistance)
  		{
--			Logger.Notification("Player {0} requested new view distance: {1}", client.PlayerName, requestModeChange.ViewDistance);
--			if (clientByUID.IsSinglePlayerClient)
-+			worldData.DesiredViewDistance = requestModeChange.ViewDistance;
-+			if (worldData.Viewdistance != requestModeChange.ViewDistance)
+ 			if (clientByUID.IsSinglePlayerClient)
  			{
--				Config.MaxChunkRadius = Math.Max(Config.MaxChunkRadius, requestModeChange.ViewDistance / 32);
--				Logger.Notification($"Upped server view distance to: {requestModeChange.ViewDistance}, because player is in singleplayer");
-+				Logger.Notification("Player {0} requested new view distance: {1}", client.PlayerName, requestModeChange.ViewDistance);
-+				if (clientByUID.IsSinglePlayerClient)
-+				{
-+					Config.MaxChunkRadius = Math.Max(Config.MaxChunkRadius, requestModeChange.ViewDistance / 32);
-+					Logger.Notification($"Upped server view distance to: {requestModeChange.ViewDistance}, because player is in singleplayer");
-+				}
- 			}
-+			worldData.Viewdistance = requestModeChange.ViewDistance;
- 		}
--		worldData.Viewdistance = requestModeChange.ViewDistance;
- 		bool flag;
- 		bool flag2;
- 		bool flag3;
- 		if (playerUID != client.WorldData.PlayerUID)
- 		{
-@@ -730,16 +848,50 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+ 				Config.MaxChunkRadius = Math.Max(Config.MaxChunkRadius, requestModeChange.ViewDistance / 32);
+ 				Logger.Audit($"Raised server-allowed view distance cap to {Config.MaxChunkRadius * 32} to match singleplayer client's view distance {requestModeChange.ViewDistance}");
+@@ -752,16 +859,50 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		int num = packet.Chatline.Groupid;
- 		if (num < -1)
+ 		if (num < GlobalConstants.ServerInfoChatGroup)
  		{
- 			num = 0;
+ 			num = GlobalConstants.GeneralChatGroup;
  		}
 +		if (ShouldDropStratumChat(client, message))
 +		{
@@ -305,13 +274,13 @@ index 6f69cd3..31b2632 100644
 +
  	public void BroadcastHotbarSlot(IServerPlayer ofPlayer, bool skipSelf = true)
  	{
--		IServerPlayer[] skipPlayers = ((!skipSelf) ? Array.Empty<IServerPlayer>() : new IServerPlayer[1] { ofPlayer });
+-		IServerPlayer[] array = ((!skipSelf) ? Array.Empty<IServerPlayer>() : new IServerPlayer[1] { ofPlayer });
  		if (ofPlayer.InventoryManager?.ActiveHotbarSlot == null)
  		{
  			if (ofPlayer.InventoryManager == null)
  			{
  				Logger.Error("BroadcastHotbarSlot: InventoryManager is null?! Ignoring.");
-@@ -750,21 +902,37 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -772,21 +913,37 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  			}
  			return;
  		}
@@ -328,7 +297,7 @@ index 6f69cd3..31b2632 100644
  				OffhandStack = ((itemStack == null) ? null : StackConverter.ToPacket(itemStack))
  			},
  			Id = 53
--		}, skipPlayers);
+-		}, array);
 +		};
 +		// Stratum: Keep the owner's full stack, hide bag contents from others.
 +		if (!skipSelf) SendPacket(ofPlayer, packet);
@@ -351,7 +320,7 @@ index 6f69cd3..31b2632 100644
  	private void HandleLeave(Packet_Client packet, ConnectedClient client)
  	{
  		DisconnectPlayer(client, (packet.Leave.Reason == 1) ? Lang.Get("The Players client crashed") : null);
-@@ -787,16 +955,66 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -809,18 +966,68 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  	}
  
  	private void HandleEntityPacket(Packet_Client packet, ConnectedClient client)
@@ -361,6 +330,8 @@ index 6f69cd3..31b2632 100644
 +		// Stratum: block forged entity packets before individual behavior handlers run.
 +		if (TryGetAccessibleEntityPacketTarget(entityPacket, client, out Entity value))
  		{
+ 			Entity.CachedAccessPerms perms = new Entity.CachedAccessPerms(value, client.Player);
+ 			value.OnReceivedClientPacket(client.Player, entityPacket.Packetid, new SerializedData(entityPacket.Data), ref perms);
  			value.OnReceivedClientPacket(client.Player, entityPacket.Packetid, entityPacket.Data);
  		}
  	}
@@ -414,12 +385,12 @@ index 6f69cd3..31b2632 100644
 +		return false;
 +	}
 +
- 	public void HandleChatMessage(IServerPlayer player, int groupid, string message)
+ 	public void HandleChatMessage(IServerPlayer player, int groupId, string message)
  	{
- 		if (groupid > 0 && !PlayerDataManager.PlayerGroupsById.ContainsKey(groupid))
+ 		if (groupId > GlobalConstants.GeneralChatGroup && player.GetGroup(groupId) == null)
  		{
- 			SendMessage(player, GlobalConstants.ServerInfoChatGroup, "No such group exists on this server.", EnumChatType.CommandError);
-@@ -903,71 +1121,82 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+ 			if (!PlayerDataManager.PlayerGroupsById.ContainsKey(groupId))
+@@ -934,70 +1141,80 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  	private void HandlePlayerIdentification(Packet_Client p, ConnectedClient client)
  	{
  		Packet_ClientIdentification identification = p.Identification;
@@ -429,10 +400,10 @@ index 6f69cd3..31b2632 100644
 +			DisconnectPlayer(client, StratumServerTheme.InvalidJoinData());
  			return;
  		}
- 		if ("1.22.6" != identification.NetworkVersion)
+ 		if ("1.23.2" != identification.NetworkVersion)
  		{
--			DisconnectPlayer(client, null, Lang.Get("disconnect-wrongversion", identification.ShortGameVersion, identification.NetworkVersion, "1.22.7", "1.22.6"));
-+			DisconnectPlayer(client, StratumServerTheme.WrongVersion(identification.ShortGameVersion, identification.NetworkVersion, "1.22.7", "1.22.6"));
+-			DisconnectPlayer(client, null, Lang.Get("disconnect-wrongversion", identification.ShortGameVersion, identification.NetworkVersion, "1.23.0-pre.2", "1.23.2"));
++			DisconnectPlayer(client, StratumServerTheme.WrongVersion(identification.ShortGameVersion, identification.NetworkVersion, "1.23.0-pre.2", "1.23.2"));
  			return;
  		}
  		if (!client.IsSinglePlayerClient && Config.IsPasswordProtected() && identification.ServerPassword != Config.Password)
@@ -444,17 +415,16 @@ index 6f69cd3..31b2632 100644
  		}
  		if ((Config.WhitelistMode == EnumWhitelistMode.On || (Config.WhitelistMode == EnumWhitelistMode.Default && IsDedicatedServer)) && !client.IsLocalConnection)
  		{
- 			PlayerEntry playerWhitelist = PlayerDataManager.GetPlayerWhitelist(identification.Playername, identification.PlayerUID);
- 			if (playerWhitelist == null)
+ 			if (!PlayerDataManager.WhitelistedPlayersByUID.TryGetValue(identification.PlayerUID, out var value))
  			{
 -				DisconnectPlayer(client, null, "This server only allows whitelisted players to join. You are not on the whitelist.");
 +				DisconnectPlayer(client, StratumServerTheme.WhitelistRequired());
  				return;
  			}
- 			if (playerWhitelist.UntilDate < DateTime.Now)
+ 			if (value.UntilDate < DateTime.Now)
  			{
 -				DisconnectPlayer(client, null, "This server only allows whitelisted players to join. Your whitelist entry has expired.");
-+				DisconnectPlayer(client, StratumServerTheme.WhitelistExpired(playerWhitelist.UntilDate ?? DateTime.Now));
++				DisconnectPlayer(client, StratumServerTheme.WhitelistExpired(value.UntilDate ?? DateTime.Now));
  				return;
  			}
  		}
@@ -464,14 +434,13 @@ index 6f69cd3..31b2632 100644
  			Logger.Event($"{identification.Playername} fails to join (player name or playeruid null value sent).");
 -			DisconnectPlayer(client, null, "Invalid join data");
 +			DisconnectPlayer(client, StratumServerTheme.InvalidJoinData());
-+			return;
+ 			return;
  		}
- 		PlayerEntry playerBan = PlayerDataManager.GetPlayerBan(identification.Playername, identification.PlayerUID);
- 		if (playerBan != null && playerBan.UntilDate > DateTime.Now)
+ 		if (PlayerDataManager.BannedPlayersByUID.TryGetValue(identification.PlayerUID, out var value2) && value2.UntilDate > DateTime.Now)
  		{
  			Logger.Event($"{identification.Playername} fails to join (banned).");
--			DisconnectPlayer(client, null, Lang.Get("banned-until-reason", playerBan.IssuedByPlayerName, playerBan.UntilDate, playerBan.Reason));
-+			DisconnectPlayer(client, StratumServerTheme.Banned(playerBan.IssuedByPlayerName, playerBan.UntilDate ?? DateTime.Now, playerBan.Reason));
+-			DisconnectPlayer(client, null, Lang.Get("banned-until-reason", value2.IssuedByPlayerName, value2.UntilDate, value2.Reason));
++			DisconnectPlayer(client, StratumServerTheme.Banned(value2.IssuedByPlayerName, value2.UntilDate ?? DateTime.Now, value2.Reason));
  			return;
  		}
  		client.SentPlayerUid = identification.PlayerUID;
@@ -514,7 +483,7 @@ index 6f69cd3..31b2632 100644
  	}
  
  	public ServerMain(StartServerArgs serverargs, string[] cmdlineArgsRaw, ServerProgramArgs progArgs, bool isDedicatedServer = true)
-@@ -1173,15 +1402,17 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -1211,15 +1428,17 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		if (HeartbeatSystem == null)
  		{
  			HeartbeatSystem = new ServerSystemHeartbeat(this);
@@ -533,7 +502,7 @@ index 6f69cd3..31b2632 100644
  			new PlayerAntiAbuseMonitor(this),
  			serverSystemModHandler,
  			new ServerySystemPlayerGroups(this),
-@@ -1214,14 +1445,15 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -1252,14 +1471,15 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		if (xPlatInterface == null)
  		{
  			xPlatInterface = XPlatformInterfaces.GetInterface();
@@ -542,16 +511,16 @@ index 6f69cd3..31b2632 100644
 -		Logger.Event("Launching server...");
  		PlayerDataManager.Load();
  		Logger.StoryEvent(Lang.Get("It senses..."));
--		Logger.Event("Server v1.22.7, network v1.22.6, api v1.22.0");
+-		Logger.Event("Server v1.23.0-pre.2, network v1.23.2, api v1.23.0");
 +		Logger.Event("Powered by Stratum | Made by imtsubaki and contributors");
-+		Logger.Event("Vintagestory v1.22.7 | Network v1.22.6 | API v1.22.0");
++		Logger.Event("Vintagestory v1.23.0-pre.2 | Network v1.23.2 | API v1.23.0");
 +		Logger.Event("Launching server...");
  		totalUnpausedTime.Start();
- 		AssetManager = new AssetManager(GamePaths.AssetsPath, EnumAppSide.Server);
+ 		AssetManager = new AssetManager(GamePaths.AssetsPath, EnumAppSide.Server, InDeveloperMode);
  		if (progArgs.AddOrigin != null)
  		{
  			foreach (string item in progArgs.AddOrigin)
-@@ -1281,11 +1513,20 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -1319,11 +1539,20 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		EnterRunPhase(EnumServerRunPhase.WorldReady);
  		if (exitState.Exit)
  		{
@@ -573,7 +542,7 @@ index 6f69cd3..31b2632 100644
  		ModEventManager.TriggerWorldgenStartup();
  		if (exitState.Exit)
  		{
-@@ -1454,10 +1695,11 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -1492,10 +1721,11 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		UdpSockets[1]?.Start();
  	}
  
@@ -585,7 +554,7 @@ index 6f69cd3..31b2632 100644
  		{
  			Thread.Sleep(2);
  			return;
-@@ -1483,17 +1725,19 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -1521,17 +1751,19 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  					ServerSystem serverSystem = Systems[i];
  					long num = elapsedMilliseconds - serverSystem.millisecondsSinceStart;
  					if (num > serverSystem.GetUpdateInterval())
@@ -606,7 +575,7 @@ index 6f69cd3..31b2632 100644
  				int num2 = 0;
  				while (!FrameProfilerUtil.offThreadProfiles.IsEmpty && num2++ < 25)
  				{
-@@ -1508,18 +1752,22 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -1546,18 +1778,22 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  					ServerSystem serverSystem2 = Systems[j];
  					long num = elapsedMilliseconds - serverSystem2.millisecondsSinceStart;
  					if (num > serverSystem2.GetUpdateInterval())
@@ -630,7 +599,7 @@ index 6f69cd3..31b2632 100644
  			{
  				processConnectionQueue();
  				statsupdate = DateTime.UtcNow;
-@@ -1534,24 +1782,31 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -1572,24 +1808,31 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  				{
  					StatsCollector[StatsCollectorIndex].tickTimes[k] = 0L;
  				}
@@ -666,7 +635,7 @@ index 6f69cd3..31b2632 100644
  			TickPosition++;
  		}
  		catch (Exception e)
-@@ -1559,24 +1814,113 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -1597,24 +1840,113 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  			Logger.Fatal(e);
  		}
  		FrameProfiler.End();
@@ -780,7 +749,7 @@ index 6f69cd3..31b2632 100644
  			try
  			{
  				HandleClientPacket_mainthread(result);
-@@ -1589,10 +1933,13 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -1627,10 +1959,13 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  					DisconnectPlayer(result.client, "Threw an exception at the server", "An action you (or your client) did caused an unhandled exception");
  				}
  				Logger.Error(e);
@@ -794,24 +763,23 @@ index 6f69cd3..31b2632 100644
  		TickPosition++;
  		foreach (KeyValuePair<Timer, Timer.Tick> timer in Timers)
  		{
-@@ -1883,10 +2230,16 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
- 	}
- 
- 	public void Dispose()
- 	{
- 		serverAssetsPacket.Dispose();
-+		stratumCompressedServerAssets = null;
+@@ -1927,10 +2262,15 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+ 		{
+ 			serverAssetsPacket = null;
+ 			serverAssetsSentLocally = false;
+ 			worldMetaDataPacketAlreadySentToSinglePlayer = false;
+ 		}
 +		stratumWorldMetaDataPacket.Dispose();
 +		for (int i = 0; i < stratumIdentificationPackets.Length; i++)
 +		{
 +			stratumIdentificationPackets[i].Dispose();
 +		}
- 		serverAssetsSentLocally = false;
- 		worldMetaDataPacketAlreadySentToSinglePlayer = false;
  		if (Systems != null)
  		{
  			ServerSystem[] systems = Systems;
-@@ -1947,11 +2300,11 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+ 			for (int i = 0; i < systems.Length; i++)
+ 			{
+@@ -1984,11 +2324,11 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  				}
  			});
  		}
@@ -824,7 +792,7 @@ index 6f69cd3..31b2632 100644
  	}
  
  	public string GetSaveFilepath()
-@@ -1972,10 +2325,20 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -2009,10 +2349,20 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		return nextClientID++;
  	}
  
@@ -845,7 +813,7 @@ index 6f69cd3..31b2632 100644
  			return;
  		}
  		if (client.State == EnumClientState.Queued)
-@@ -1983,17 +2346,23 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -2020,17 +2370,23 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  			lock (ConnectionQueue)
  			{
  				ConnectionQueue.RemoveAll((QueuedClient e) => e.Client.Id == client.Id);
@@ -862,15 +830,15 @@ index 6f69cd3..31b2632 100644
  			ignoreDisconnectCalls = true;
  			try
  			{
--				SendPacket(client.Id, ServerPackets.DisconnectPlayer(hisKickMessage));
+-				SendPacket(client, ServerPackets.DisconnectPlayer(hisKickMessage));
 +				string disconnectMessage = hisKickMessageIsScreen ? hisKickMessage : StratumServerTheme.DisconnectScreen(hisKickMessage, Config.ServerName);
-+				SendPacket(client.Id, ServerPackets.DisconnectPlayer(disconnectMessage));
++				SendPacket(client, ServerPackets.DisconnectPlayer(disconnectMessage));
  			}
  			catch
  			{
  			}
  			Logger.Notification($"Client {client.Id} disconnected: {hisKickMessage}");
-@@ -2001,22 +2370,28 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -2038,22 +2394,28 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		}
  		lastDisconnectTotalMs = totalUpTime.ElapsedMilliseconds;
  		if (client.IsNewClient)
@@ -899,7 +867,7 @@ index 6f69cd3..31b2632 100644
  			for (int num = 0; num < systems.Length; num++)
  			{
  				systems[num].OnPlayerDisconnect(player);
-@@ -2039,22 +2414,29 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -2076,24 +2438,31 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  					Reason = EnumDespawnReason.Disconnect
  				});
  			}
@@ -914,12 +882,14 @@ index 6f69cd3..31b2632 100644
 -				Logger.Event(othersKickmessage);
 +				string logMessage = ((originalOthersKickMessage != null) ? string.Format(Lang.Get("Player {0} got removed. Reason: {1}", playerName, originalOthersKickMessage), default(ReadOnlySpan<object>)) : string.Format(Lang.Get("Player {0} left.", playerName), default(ReadOnlySpan<object>)));
 +				string themedMessage = originalOthersKickMessage != null ? StratumServerTheme.PlayerRemoved(playerName, originalOthersKickMessage) : StratumServerTheme.PlayerLeft(playerName);
-+				bool showMessage = originalOthersKickMessage != null ? StratumRuntime.Config.Chat.ConnectionMessages.ShowDisconnects : StratumRuntime.Config.Chat.ConnectionMessages.ShowLeaves; // Stratum: connection message toggles
++				bool showMessage = originalOthersKickMessage != null ? StratumRuntime.Config.Chat.ConnectionMessages.ShowDisconnects : StratumRuntime.Config.Chat.ConnectionMessages.ShowLeaves; // Stratum: configurable join/leave/disconnect messages
 +				if (showMessage && !stratumWasVanished) // Stratum #312: no leave message for a vanished player
 +				{
 +					joinLeaveDeathMessage(themedMessage ?? logMessage, EnumChatType.JoinLeave, player);
 +				}
 +				Logger.Event(logMessage);
+ 				Interlocked.Decrement(ref CurrentServerQueryAnswer.PlayerCount);
+ 				UpdateServerQueryAnswer();
  			}
  			client.CloseConnection();
  		}
@@ -932,7 +902,7 @@ index 6f69cd3..31b2632 100644
  	}
  
  	public void joinLeaveDeathMessage(string message, EnumChatType chatType, IServerPlayer player)
-@@ -2071,10 +2453,15 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -2110,10 +2479,15 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		{
  			SendMessageToGeneral(message, chatType, (chatType == EnumChatType.JoinLeave) ? player : null);
  		}
@@ -948,7 +918,7 @@ index 6f69cd3..31b2632 100644
  		if (Config.MaxClientsInQueue <= 0 || stopped)
  		{
  			if (debugProcessConnectionQueue)
-@@ -2096,19 +2483,25 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -2135,19 +2509,25 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  			if (count > 0)
  			{
  				int maxClients = Config.MaxClients;
@@ -977,7 +947,7 @@ index 6f69cd3..31b2632 100644
  					}
  					if (debugProcessConnectionQueue)
  					{
-@@ -2155,17 +2548,43 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -2194,17 +2574,43 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		}
  	}
  
@@ -1023,7 +993,21 @@ index 6f69cd3..31b2632 100644
  			return num;
  		}
  		return result;
-@@ -2995,11 +3414,62 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -3015,11 +3421,12 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+ 		EventManager.TriggerEntitySpawned(entity);
+ 	}
+ 
+ 	public long GetNextHerdId()
+ 	{
+-		return ++SaveGameData.LastHerdId;
++		// Stratum: 1.23 assigns herd ids from worldgen, and Stratum runs worldgen on several threads.
++		return Interlocked.Increment(ref SaveGameData.LastHerdId);
+ 	}
+ 
+ 	public void DespawnEntity(Entity entity, EntityDespawnData despawnData)
+ 	{
+ 		OnEntityDespawn(entity, despawnData);
+@@ -3046,11 +3453,62 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		return WorldMap.GetServerChunk(entity.InChunkIndex3d)?.RemoveEntity(entity.EntityId) ?? false;
  	}
  
@@ -1087,7 +1071,7 @@ index 6f69cd3..31b2632 100644
  	public Entity GetEntityById(long entityId)
  	{
  		LoadedEntities.TryGetValue(entityId, out var value);
-@@ -3129,11 +3599,26 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -3180,11 +3638,26 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		{
  			Source = EnumDamageSource.Explosion,
  			SourcePos = pos.ToVec3d(),
@@ -1115,37 +1099,34 @@ index 6f69cd3..31b2632 100644
  		{
  			dictionary[entitiesAround[num5].EntityId] = 0.0;
  		}
-@@ -3290,20 +3775,38 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -3341,20 +3814,38 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		return result;
  	}
  
  	public IPlayer[] GetPlayersAround(Vec3d position, float horRange, float vertRange, ActionConsumable<IPlayer> matches = null)
  	{
 -		List<IPlayer> list = new List<IPlayer>();
--		float horRangeSq = horRange * horRange;
--		foreach (ConnectedClient value in Clients.Values)
 +		bool reuseList = reusablePlayersAroundDepth == 0;
 +		reusablePlayersAroundDepth++;
 +		List<IPlayer> list = reuseList ? (reusablePlayersAround ??= new List<IPlayer>()) : new List<IPlayer>();
 +		if (reuseList)
- 		{
--			if (value.State == EnumClientState.Playing && value.Entityplayer != null && value.Position.InRangeOf(position, horRangeSq, vertRange) && (matches == null || matches(value.Player)))
--			{
--				list.Add(value.Player);
--			}
++		{
 +			list.Clear();
 +		}
 +
-+		float horRangeSq = horRange * horRange;
+ 		float horRangeSq = horRange * horRange;
+-		foreach (ConnectedClient value in Clients.Values)
 +		try
-+		{
+ 		{
+-			if (value.State == EnumClientState.Playing && value.Entityplayer != null && value.Position.InRangeOf(position, horRangeSq, vertRange) && (matches == null || matches(value.Player)))
 +			foreach (ConnectedClient value in Clients.Values)
-+			{
+ 			{
+-				list.Add(value.Player);
 +				if (value.State == EnumClientState.Playing && value.Entityplayer != null && value.Position.InRangeOf(position, horRangeSq, vertRange) && (matches == null || matches(value.Player)))
 +				{
 +					list.Add(value.Player);
 +				}
-+			}
+ 			}
 +			return list.Count == 0 ? Array.Empty<IPlayer>() : list.ToArray();
 +		}
 +		finally
@@ -1162,76 +1143,31 @@ index 6f69cd3..31b2632 100644
  	public IPlayer PlayerByUid(string playerUid)
  	{
  		if (playerUid == null)
-@@ -3414,44 +3917,62 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
- 		{
- 			return;
- 		}
- 		switch (msg.Type)
- 		{
-+		// Stratum start: wait for an allowed first packet so list queries do not wake standby.
- 		case NetworkMessageType.Connect:
--		{
--			if (RunPhase == EnumServerRunPhase.Standby)
--			{
--				EnqueueMainThreadTask(Launch);
--			}
--			NetConnection senderConnection = msg.SenderConnection;
--			lastClientId = GenerateClientId();
--			ConnectedClient connectedClient = (senderConnection.client = new ConnectedClient(lastClientId)
--			{
--				Socket = senderConnection
--			});
--			connectedClient.Ping.SetTimeoutThreshold(Config.ClientConnectionTimeout);
--			connectedClient.Ping.TimeReceivedUdp = ElapsedMilliseconds;
--			ClientPackets.Enqueue(new ReceivedClientPacket(connectedClient));
- 			break;
--		}
- 		case NetworkMessageType.Data:
- 		{
--			ConnectedClient client2 = msg.SenderConnection.client;
--			if (client2 != null)
-+			NetConnection connection = msg.SenderConnection;
-+			ConnectedClient client2 = connection.client;
-+			if (client2 == null)
- 			{
--				TotalReceivedBytes += msg.messageLength;
--				ParseClientPacket_offthread(client2, msg.message, msg.messageLength);
-+				int requestId = StratumServerListQuery.GetRequestId(msg.message, msg.messageLength);
-+				if (requestId == Packet_ClientIdEnum.ServerQuery)
-+				{
-+					connection.SendPreparedPacket(StratumServerListQuery.Instance.PreparedPacket, false, Logger);
-+					// Stratum: always close the query socket. Shutdown flushes the answer
-+					// and returns without waiting, so the packet thread is not stalled.
-+					connection.Shutdown();
-+					TotalReceivedBytes += msg.messageLength;
-+					return;
-+				}
-+				if (requestId != Packet_ClientIdEnum.LoginTokenQuery)
-+				{
-+					connection.Shutdown();
-+					TotalReceivedBytes += msg.messageLength;
-+					return;
-+				}
-+
-+				if (RunPhase == EnumServerRunPhase.Standby)
-+				{
-+					EnqueueMainThreadTask(Launch);
-+				}
-+				lastClientId = GenerateClientId();
-+				client2 = connection.client = new ConnectedClient(lastClientId)
-+				{
-+					Socket = connection
-+				};
-+				client2.Ping.SetTimeoutThreshold(Config.ClientConnectionTimeout);
-+				client2.Ping.TimeReceivedUdp = ElapsedMilliseconds;
-+				EnqueueStratumClientPacket(new ReceivedClientPacket(client2));
+@@ -3488,10 +3979,12 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+ 					TotalReceivedBytes += msg.messageLength;
+ 					return;
+ 				case 33:
+ 					break;
+ 				default:
++					// Stratum: close sockets whose first packet is neither a query nor a login, instead of leaving them open until timeout.
++					msg.SenderConnection.Shutdown();
+ 					TotalReceivedBytes += msg.messageLength;
+ 					return;
+ 				}
+ 				if (RunPhase == EnumServerRunPhase.Standby)
+ 				{
+@@ -3502,22 +3995,22 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+ 					Socket = msg.SenderConnection
+ 				};
+ 				connectedClient.Ping.SetTimeoutThreshold(Config.ClientConnectionTimeout);
+ 				connectedClient.Ping.TimeReceivedUdp = ElapsedMilliseconds;
+ 				msg.SenderConnection.client = connectedClient;
+-				ClientPackets.Enqueue(new ReceivedClientPacket(connectedClient));
++				EnqueueStratumClientPacket(new ReceivedClientPacket(connectedClient));
  			}
-+
-+			TotalReceivedBytes += msg.messageLength;
-+			ParseClientPacket_offthread(client2, msg.message, msg.messageLength);
+ 			TotalReceivedBytes += msg.messageLength;
+ 			ParseClientPacket_offthread(msg.SenderConnection.client, msg.message, msg.messageLength);
  			break;
- 		}
-+		// Stratum end
  		case NetworkMessageType.Disconnect:
  		{
  			ConnectedClient client = msg.SenderConnection.client;
@@ -1243,9 +1179,9 @@ index 6f69cd3..31b2632 100644
  			}
  			break;
  		}
- 		}
- 	}
-@@ -3473,13 +3994,54 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+ 		case NetworkMessageType.Connect:
+ 			break;
+@@ -3541,13 +4034,54 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  			DisconnectedClientsThisTick.Add(client.Id);
  			item = new ReceivedClientPacket(client, (client.Player == null) ? "" : "Network error: invalid client packet");
  		}
@@ -1253,8 +1189,7 @@ index 6f69cd3..31b2632 100644
  		{
 -			item = new ReceivedClientPacket(client, packet_Client);
 +			item = new ReceivedClientPacket(client, packet_Client, length);
- 		}
--		ClientPackets.Enqueue(item);
++		}
 +		EnqueueStratumClientPacket(item);
 +	}
 +
@@ -1279,7 +1214,8 @@ index 6f69cd3..31b2632 100644
 +		try
 +		{
 +			HandleClientPacket_mainthread(pkt);
-+		}
+ 		}
+-		ClientPackets.Enqueue(item);
 +		catch (Exception e)
 +		{
 +			if (IsDedicatedServer)
@@ -1302,7 +1238,7 @@ index 6f69cd3..31b2632 100644
  	private void HandleClientPacket_mainthread(ReceivedClientPacket cpk)
  	{
  		ConnectedClient client = cpk.client;
-@@ -3501,15 +4063,67 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -3569,15 +4103,67 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  			{
  				Logger.Event("Client " + client.Id + " disconnected.");
  				EventManager.TriggerPlayerLeave(client.Player);
@@ -1371,7 +1307,7 @@ index 6f69cd3..31b2632 100644
  				FrameProfiler.Mark("net-read-", packet.Id);
  			}
  			return;
-@@ -3517,11 +4131,36 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -3585,11 +4171,36 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		ClientPacketHandler<Packet_Client, ConnectedClient> clientPacketHandler = PacketHandlers[packet.Id];
  		if (clientPacketHandler != null && (client.Player != null || PacketHandlingOnConnectingAllowed[packet.Id]))
  		{
@@ -1409,7 +1345,7 @@ index 6f69cd3..31b2632 100644
  					FrameProfiler.Mark("net-read-", packet.Id);
  				}
  			}
-@@ -3534,10 +4173,18 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -3602,10 +4213,18 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  				FrameProfiler.Mark("net-readerror-", packet.Id);
  			}
  		}
@@ -1428,7 +1364,7 @@ index 6f69cd3..31b2632 100644
  		Logger.Debug("Client uid {0}, mp token {1}: Verifying with auth server", packet.PlayerUID, packet.MpToken);
  		AuthServerComm.ValidatePlayerWithServer(packet.MpToken, packet.Playername, packet.PlayerUID, client.LoginToken, delegate(EnumServerResponse result, string entitlements, string errorReason)
  		{
-@@ -3558,30 +4205,30 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -3626,30 +4245,30 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  						case "missingmptokenv2":
  						case "missingaccount":
  						case "banned":
@@ -1463,9 +1399,9 @@ index 6f69cd3..31b2632 100644
  			if (!orCreateServerPlayerData.HasPrivilege(Privilege.controlserver, Config.RolesByCode) && !orCreateServerPlayerData.HasPrivilege("ignoremaxclients", Config.RolesByCode))
  			{
  				tryEnqueuePlayer(packet, client, entitlements, maxClients);
-@@ -3636,16 +4283,17 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -3704,16 +4323,17 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  				Logger.Notification($"Player {packet.Playername} was put into the connection queue at position {count2}");
- 				SendPacket(client.Id, packet2);
+ 				SendPacket(client, packet2);
  				return;
  			}
  		}
@@ -1482,11 +1418,11 @@ index 6f69cd3..31b2632 100644
  			return;
  		}
  		if (client.Socket is TcpNetConnection tcpNetConnection)
-@@ -3705,20 +4353,26 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -3773,20 +4393,26 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  					{
  						Id = 78
  					};
- 					SendPacket(client.Id, packet2);
+ 					SendPacket(client, packet2);
  					client.FallBackToTcp = true;
 -					ServerUdpNetwork.connectingClients.Remove(client.LoginToken);
 +					// Stratum start: LoginToken is only assigned when the client sends the LoginTokenQuery packet (id 33). The vanilla client sends it on connect, but a custom or hostile client can skip it, leaving the token null. Such a client was never added to connectingClients, and Dictionary.Remove throws on a null key.
@@ -1507,10 +1443,10 @@ index 6f69cd3..31b2632 100644
 +		StratumPlayersChanged();
  		client.Player.client = client;
  		client.WorldData.EntityPlayer.WatchedAttributes.SetString("playerUID", playerUID);
- 		client.WorldData.Viewdistance = packet.ViewDistance;
+ 		client.WorldData.Viewdistance = Math.Min(packet.ViewDistance, Config.MaxChunkRadius * 32);
  		client.WorldData.RenderMetaBlocks = packet.RenderMetaBlocks > 0;
  		if (client.Socket is TcpNetConnection { TcpSocket: { } tcpSocket2 } tcpNetConnection2)
-@@ -3749,10 +4403,17 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -3817,10 +4443,17 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  				Code = "staff",
  				Name = Lang.Get("entitlement-staff")
  			});
@@ -1528,7 +1464,7 @@ index 6f69cd3..31b2632 100644
  		{
  			Logger.Warning("Player {0} is at position 0/0/0? Did something get corrupted? Placing player to the global default spawn position...", client.PlayerName);
  			entityPos = GetSpawnPosition(playerUID);
-@@ -3774,10 +4435,20 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -3842,10 +4475,20 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  			SendServerIdentification(client.Player);
  			SpawnPlayerRandomlyAround(client, playername, entityPos, 15);
  			client.IsNewClient = false;
@@ -1549,7 +1485,7 @@ index 6f69cd3..31b2632 100644
  			SendServerIdentification(client.Player);
  			client.Entityplayer.Pos.SetFrom(entityPos);
  			SpawnEntity(client.Entityplayer);
-@@ -3852,10 +4523,21 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -3920,10 +4563,21 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  	}
  
  	private void SpawnPlayerRandomlyAround(ConnectedClient client, string playername, EntityPos centerPos, int tries)
@@ -1571,7 +1507,7 @@ index 6f69cd3..31b2632 100644
  			EntityPos entityPos = centerPos.Copy();
  			if (pos == null)
  			{
-@@ -3870,10 +4552,38 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -3938,10 +4592,38 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  			}
  			SpawnPlayerHere(client, playername, entityPos);
  		});
@@ -1610,7 +1546,7 @@ index 6f69cd3..31b2632 100644
  		Clients.TryGetValue(client.Id, out var value);
  		if (value != null)
  		{
-@@ -3919,12 +4629,12 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -4000,12 +4682,12 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  	{
  		Packet_BlockEntity[] array = new Packet_BlockEntity[1];
  		int num = 0;
@@ -1625,7 +1561,7 @@ index 6f69cd3..31b2632 100644
  		{
  			Classname = ClassRegistry.blockEntityTypeToClassnameMapping[blockentity.GetType()],
  			Data = memoryStream.ToArray(),
-@@ -3979,15 +4689,31 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -4060,15 +4742,31 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		{
  			Packetid = packetId,
  			EntityId = entityId
@@ -1636,7 +1572,7 @@ index 6f69cd3..31b2632 100644
  		{
  			Id = 67,
  			EntityPacket = packet_EntityPacket
--		});
+-		}, default(ReadOnlySpan<IServerPlayer>));
 +		};
 +		// Stratum #312: teleports and other entity packets skip clients that cannot see the entity.
 +		// Covers /tp, /back, /home, /spawn, jail, respawn and mounted teleport in one place.
@@ -1656,65 +1592,15 @@ index 6f69cd3..31b2632 100644
 +		BroadcastPacket(packet, hiddenPlayers?.ToArray());
  	}
  
- 	public void BroadcastBlockEntityPacket(int x, int y, int z, int packetId, byte[] data = null, params IServerPlayer[] skipPlayers)
+ 	public void BroadcastBlockEntityPacket(int x, int y, int z, int packetId, SerializedData packetData = default(SerializedData), params ReadOnlySpan<IServerPlayer> skipPlayers)
  	{
  		Packet_BlockEntityMessage packet_BlockEntityMessage = new Packet_BlockEntityMessage
-@@ -4245,11 +4971,11 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
- 
- 	internal void BroadcastArbitraryPacket(byte[] data, params IServerPlayer[] skipPlayers)
- 	{
- 		foreach (ConnectedClient client in Clients.Values)
- 		{
--			if (client.State != EnumClientState.Offline && client.State != EnumClientState.Queued && (skipPlayers == null || !skipPlayers.Any((IServerPlayer plr) => plr?.ClientId == client.Id)))
-+			if (client.State != EnumClientState.Offline && client.State != EnumClientState.Queued && (!StratumShouldSkipClient(skipPlayers, client.Id)))
- 			{
- 				SendPacket(client.Player, data);
+@@ -4408,10 +5106,19 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  			}
  		}
- 	}
-@@ -4259,11 +4985,11 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
- 		Serialize_(packet);
- 		byte[] array = null;
- 		bool compressed = false;
- 		foreach (ConnectedClient client in Clients.Values)
- 		{
--			if (client.State != EnumClientState.Offline && client.State != EnumClientState.Queued && (skipPlayers == null || !skipPlayers.Any((IServerPlayer plr) => plr?.ClientId == client.Id)))
-+			if (client.State != EnumClientState.Offline && client.State != EnumClientState.Queued && (!StratumShouldSkipClient(skipPlayers, client.Id)))
- 			{
- 				if (array == null)
- 				{
- 					array = client.Socket.PreparePacketForSending(reusableBuffer, Config.CompressPackets, out compressed);
- 				}
-@@ -4278,17 +5004,42 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
- 
- 	internal void BroadcastArbitraryUdpPacket(Packet_UdpPacket data, params IServerPlayer[] skipPlayers)
- 	{
- 		foreach (ConnectedClient client in Clients.Values)
- 		{
--			if (client.State != EnumClientState.Offline && client.State != EnumClientState.Queued && (skipPlayers == null || skipPlayers.All((IServerPlayer plr) => plr?.ClientId != client.Id)))
-+			if (client.State != EnumClientState.Offline && client.State != EnumClientState.Queued && !StratumShouldSkipClient(skipPlayers, client.Id))
- 			{
- 				SendPacket(client, data);
- 			}
- 		}
+ 		return false;
  	}
  
-+	private static bool StratumShouldSkipClient(IServerPlayer[] skipPlayers, int clientId)
-+	{
-+		if (skipPlayers == null)
-+		{
-+			return false;
-+		}
-+		for (int i = 0; i < skipPlayers.Length; i++)
-+		{
-+			if (skipPlayers[i]?.ClientId == clientId)
-+			{
-+				return true;
-+			}
-+		}
-+		return false;
-+	}
-+
 +	private int StratumCountAdmittedClients()
 +	{
 +		return stratumAdmittedClientCount;
@@ -1729,7 +1615,7 @@ index 6f69cd3..31b2632 100644
  		if (packetBenchmark.ContainsKey(packetId))
  		{
  			packetBenchmark[packetId]++;
-@@ -4322,20 +5073,31 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -4466,20 +5173,31 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  	public void SendPacket(ConnectedClient client, Packet_UdpPacket packet)
  	{
  		ServerUdpNetwork.SendPacket_Threadsafe(client, packet);
@@ -1753,8 +1639,8 @@ index 6f69cd3..31b2632 100644
 -				Id = 79,
 -				UdpPacket = packet
 -			};
--			SendPacket(client.Id, packet2);
-+				SendPacket(client.Id, packet2);
+-			SendPacket(client, packet2);
++				SendPacket(client, packet2);
 +			}
 +			finally
 +			{
@@ -1766,7 +1652,7 @@ index 6f69cd3..31b2632 100644
  		{
  			UdpSockets[0].SendToClient(client.Id, packet);
  		}
-@@ -4409,15 +5171,12 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -4549,15 +5267,12 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  			DisconnectPlayer(client, "Lost connection");
  			return;
  		}
@@ -1782,9 +1668,9 @@ index 6f69cd3..31b2632 100644
  		}
  	}
  
- 	private void SendPacket(int clientId, BoxedPacket box)
+ 	private void SendPacket(ConnectedClient client, BoxedPacket box)
  	{
-@@ -4448,19 +5207,27 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -4585,19 +5300,27 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		}
  		case EnumSendResult.Error:
  			DisconnectPlayer(client, "Lost connection");
@@ -1817,93 +1703,41 @@ index 6f69cd3..31b2632 100644
  		SendPacket(player, new Packet_Server
  		{
  			Id = 40,
-@@ -4498,13 +5263,56 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
- 				{
- 					serverAssetsPacket.Serialize(serverAssetsPacket.packet);
- 				}
- 			}
- 		}
-+		// Stratum: a dedicated-server join sends the packet compressed at build time.
-+		// PreparePacketForSending would run ZSTD again for every client.
-+		if (Clients.TryGetValue(player.ClientId, out ConnectedClient stratumAssetsClient) && !stratumAssetsClient.IsSinglePlayerClient)
-+		{
-+			byte[] stratumCompressed = StratumPrepareCompressedServerAssets();
-+			if (stratumCompressed != null)
-+			{
-+				byte[] stratumCopy = new byte[stratumCompressed.Length];
-+				Buffer.BlockCopy(stratumCompressed, 0, stratumCopy, 0, stratumCompressed.Length);
-+				SendPreparedPacket(stratumAssetsClient, stratumCopy, compressed: true);
-+				return;
-+			}
-+		}
- 		SendPacket(player.ClientId, serverAssetsPacket);
+@@ -4638,16 +5361,10 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+ 			buffer = array2,
+ 			Length = array2.Length
+ 		});
  	}
  
-+	// Stratum: CompressOffset4 once. The send path writes the length into the buffer, so each join gets a copy.
-+	private byte[] StratumPrepareCompressedServerAssets()
-+	{
-+		byte[] cached = Volatile.Read(ref stratumCompressedServerAssets);
-+		if (cached != null)
-+		{
-+			return cached;
-+		}
-+		if (!Config.CompressPackets || serverAssetsPacket.Length <= 1460)
-+		{
-+			return null;
-+		}
-+		lock (stratumServerAssetsCompressLock)
-+		{
-+			cached = stratumCompressedServerAssets;
-+			if (cached != null)
-+			{
-+				return cached;
-+			}
-+			if (!Config.CompressPackets || serverAssetsPacket.Length <= 1460)
-+			{
-+				return null;
-+			}
-+			cached = Compression.CompressOffset4(serverAssetsPacket.buffer, serverAssetsPacket.Length);
-+			stratumServerAssetsCompressions++;
-+			Volatile.Write(ref stratumCompressedServerAssets, cached);
-+			return cached;
-+		}
-+	}
-+
- 	private void StartBuildServerAssetsPacket()
+-	private void StartBuildServerAssetsPacket()
+-	{
+-		TyronThreadPool.QueueTask((Action)BuildServerAssetsPacket, "serverassetspacket");
+-		Logger.VerboseDebug("Starting to build server assets packet");
+-	}
+-
+ 	private void WaitOnBuildServerAssetsPacket()
  	{
- 		TyronThreadPool.QueueTask((Action)BuildServerAssetsPacket, "serverassetspacket");
- 		Logger.VerboseDebug("Starting to build server assets packet");
+ 		int num = 500;
+ 		while (true)
+ 		{
+@@ -4843,13 +5560,47 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  	}
-@@ -4652,10 +5460,11 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
- 			};
- 			Logger.VerboseDebug("Finished building server assets packet");
- 			if (IsDedicatedServer)
- 			{
- 				serverAssetsPacket.Serialize(packet_Server);
-+				StratumPrepareCompressedServerAssets();
- 				return;
- 			}
- 			serverAssetsPacket.packet = packet_Server;
- 			if (DummyNetConnection.SendServerPacketDirectly(CreatePacketIdentification(controlServerPrivilege: true)))
- 			{
-@@ -4696,14 +5505,45 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  
  	private void SendWorldMetaData(IServerPlayer player)
  	{
  		if (!worldMetaDataPacketAlreadySentToSinglePlayer || !Clients.TryGetValue(player.ClientId, out var value) || value == null || !value.IsSinglePlayerClient)
- 		{
--			SendPacket(player, WorldMetaDataPacket());
++		{
 +			SendStratumCachedWorldMetaData(player);
- 		}
- 	}
- 
++		}
++	}
++
 +	private void SendStratumCachedWorldMetaData(IServerPlayer player)
 +	{
 +		if (!StratumRuntime.Config.Performance.Join.CacheStartupPackets || ConfigNeedsSaving)
-+		{
-+			SendPacket(player, WorldMetaDataPacket());
+ 		{
+ 			SendPacket(player, WorldMetaDataPacket());
 +			return;
-+		}
+ 		}
 +
 +		string cacheKey = GetStratumWorldMetaDataCacheKey();
 +		lock (stratumJoinPacketCacheLock)
@@ -1913,7 +1747,10 @@ index 6f69cd3..31b2632 100644
 +				stratumWorldMetaDataPacket.Serialize(WorldMetaDataPacket());
 +				stratumWorldMetaDataCacheKey = cacheKey;
 +			}
-+			SendPacket(player.ClientId, stratumWorldMetaDataPacket);
++			if (Clients.TryGetValue(player.ClientId, out ConnectedClient stratumClient))
++			{
++				SendPacket(stratumClient, stratumWorldMetaDataPacket);
++			}
 +		}
 +	}
 +
@@ -1926,14 +1763,12 @@ index 6f69cd3..31b2632 100644
 +	private string GetStratumWorldConfigCacheKey()
 +	{
 +		return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData((SaveGameData.WorldConfiguration as TreeAttribute).ToBytes()));
-+	}
-+
+ 	}
+ 
  	internal Packet_Server WorldMetaDataPacket()
  	{
  		float[] array = blockLightLevels;
- 		Packet_WorldMetaData packet_WorldMetaData = new Packet_WorldMetaData();
- 		int[] array2 = new int[array.Length];
-@@ -4756,14 +5596,54 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -4904,14 +5655,57 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		{
  			((DummyUdpNetServer)UdpSockets[0]).Client.Player = player;
  		}
@@ -1963,7 +1798,10 @@ index 6f69cd3..31b2632 100644
 +				packet.Serialize(CreatePacketIdentification(controlServerPrivilege));
 +				stratumIdentificationCacheKeys[cacheIndex] = cacheKey;
 +			}
-+			SendPacket(player.ClientId, packet);
++			if (Clients.TryGetValue(player.ClientId, out ConnectedClient stratumClient))
++			{
++				SendPacket(stratumClient, packet);
++			}
 +		}
 +	}
 +
@@ -1987,14 +1825,14 @@ index 6f69cd3..31b2632 100644
  	private Packet_Server CreatePacketIdentification(bool controlServerPrivilege)
  	{
  		List<Packet_ModId> list = (from mod in api.ModLoader.Mods
- 			where mod.Info.Side.IsUniversal()
+ 			where mod.Info?.Side.IsUniversal() ?? false
  			select new Packet_ModId
-@@ -4792,15 +5672,20 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -4940,15 +5734,20 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  			RequireRemapping = ((controlServerPrivilege && requiresRemaps) ? 1 : 0)
  		};
  		Logger.Notification((Config.DisableAutoRemap ? ("Sending server identification with remap " + requiresRemaps) : "Sending server identification") + ". Server control privilege is " + controlServerPrivilege);
  		packet_ServerIdentification.SetMods(list.ToArray());
- 		packet_ServerIdentification.SetWorldConfiguration((SaveGameData.WorldConfiguration as TreeAttribute).ToBytes());
+ 		packet_ServerIdentification.SetWorldConfiguration(((TreeAttribute)SaveGameData.WorldConfiguration).ToBytes());
 -		if (Config.ModIdBlackList != null && Config.ModIdWhiteList == null)
 +		string[] stratumClientModWhitelist = StratumRuntime.BuildClientModWhitelist(list, Config.ModIdWhiteList);
 +		if (stratumClientModWhitelist != null)
@@ -2012,13 +1850,13 @@ index 6f69cd3..31b2632 100644
  		}
  		return new Packet_Server
  		{
-@@ -4812,21 +5697,37 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -4960,21 +5759,37 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  	public void BroadcastPlayerData(IServerPlayer owningPlayer, bool sendInventory = true, bool sendPrivileges = false)
  	{
  		Packet_Server packet = ((ServerWorldPlayerData)owningPlayer.WorldData).ToPacket(owningPlayer, sendInventory, sendPrivileges);
  		Packet_Server packet2 = ((ServerWorldPlayerData)owningPlayer.WorldData).ToPacketForOtherPlayers(owningPlayer);
  		SendPacket(owningPlayer, packet);
--		BroadcastPacket(packet2, owningPlayer);
+-		BroadcastPacket(packet2, (IServerPlayer)owningPlayer);
 +		// Stratum #312: packet 41 is withheld from clients the entity is hidden from.
 +		List<IServerPlayer> hiddenPlayers = new List<IServerPlayer> { owningPlayer };
 +		foreach (ConnectedClient client in Clients.Values)
@@ -2051,7 +1889,7 @@ index 6f69cd3..31b2632 100644
  	}
  
  	public void BroadcastPlayerPings()
-@@ -4844,12 +5745,12 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -4992,12 +5807,12 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  				array[num] = item.Id;
  				array2[num] = (int)(1000f * item.Player.Ping);
  				num++;
@@ -2066,7 +1904,7 @@ index 6f69cd3..31b2632 100644
  			Id = 3,
  			PlayerPing = packet_ServerPlayerPing
  		};
-@@ -5141,11 +6042,11 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
+@@ -5289,11 +6104,11 @@ public sealed class ServerMain : GameMain, IServerWorldAccessor, IWorldAccessor,
  		}
  	}
  

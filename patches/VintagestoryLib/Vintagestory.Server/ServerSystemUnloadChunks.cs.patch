@@ -1,5 +1,5 @@
 diff --git a/VintagestoryLib/Vintagestory.Server/ServerSystemUnloadChunks.cs b/VintagestoryLib/Vintagestory.Server/ServerSystemUnloadChunks.cs
-index 642722c..a933fe2 100644
+index ce4f109..1f07288 100644
 --- a/VintagestoryLib/Vintagestory.Server/ServerSystemUnloadChunks.cs
 +++ b/VintagestoryLib/Vintagestory.Server/ServerSystemUnloadChunks.cs
 @@ -34,15 +34,30 @@ internal class ServerSystemUnloadChunks : ServerSystem
@@ -56,7 +56,7 @@ index 642722c..a933fe2 100644
  		{
  			list2.Add(new DbChunk(new ChunkPos(item.pos), item.region.ToBytes(ms)));
  		}
- 		chunkthread.gameDatabase.SetMapRegions(list2);
+ 		chunkthread.gameDatabase.SetStageMapRegions(list2);
  	}
  
  	private void SaveDirtyUnloadedChunks(FastMemoryStream ms)
@@ -196,7 +196,7 @@ index 642722c..a933fe2 100644
  		lock (dirtyChunksLock)
  		{
  			dirtyUnloadedChunks.AddRange(list);
-@@ -354,132 +413,225 @@ internal class ServerSystemUnloadChunks : ServerSystem
+@@ -354,133 +413,226 @@ internal class ServerSystemUnloadChunks : ServerSystem
  			chunk.Dispose();
  		}
  		return flag;
@@ -316,6 +316,7 @@ index 642722c..a933fe2 100644
 +                    throw new Exception("Chunkrequest no longer in queue? Race condition?");
 +                }
 +                server.ChunkColumnRequested.Remove(item2.mapIndex2d);
++                chunkthread.loadsavechunks.chunkDisposer.Recycle(item2);
 +                System.Threading.Volatile.Write(ref item2.stratumDropping, 0); // Stratum: out of the queue, the flag has no further job
 +                num++;
 +            }
@@ -425,6 +426,7 @@ index 642722c..a933fe2 100644
 -				throw new Exception("Chunkrequest no longer in queue? Race condition?");
 -			}
 -			server.ChunkColumnRequested.Remove(item2.mapIndex2d);
+-			chunkthread.loadsavechunks.chunkDisposer.Recycle(item2);
 -			num++;
 +			return x == other.x && z == other.z;
  		}
@@ -512,7 +514,7 @@ index 642722c..a933fe2 100644
  					if (value.IsOld())
  					{
  						mapChunkUnloadCandidates.Add(mapChunkIndex);
-@@ -497,14 +649,16 @@ internal class ServerSystemUnloadChunks : ServerSystem
+@@ -498,14 +650,16 @@ internal class ServerSystemUnloadChunks : ServerSystem
  	{
  		if (server.unloadedChunks.IsEmpty)
  		{
@@ -531,7 +533,7 @@ index 642722c..a933fe2 100644
  			list2.Clear();
  			foreach (long item in list)
  			{
-@@ -545,12 +699,14 @@ internal class ServerSystemUnloadChunks : ServerSystem
+@@ -546,12 +700,14 @@ internal class ServerSystemUnloadChunks : ServerSystem
  		}
  	}
  

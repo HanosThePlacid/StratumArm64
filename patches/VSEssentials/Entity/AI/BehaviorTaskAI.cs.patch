@@ -1,14 +1,14 @@
 diff --git a/VSEssentials/Entity/AI/BehaviorTaskAI.cs b/VSEssentials/Entity/AI/BehaviorTaskAI.cs
-index 7ed1606..630aa2a 100644
+index 9532767..563ab2c 100644
 --- a/VSEssentials/Entity/AI/BehaviorTaskAI.cs
 +++ b/VSEssentials/Entity/AI/BehaviorTaskAI.cs
-@@ -113,22 +113,62 @@ public class EntityBehaviorTaskAI(Entity entity) : EntityBehavior(entity)
+@@ -117,22 +117,62 @@ public class EntityBehaviorTaskAI(Entity entity) : EntityBehavior(entity)
      {
          // AI is only running for active entities
          if (entity.State != EnumEntityState.Active || !entity.Alive) return;
          entity.World.FrameProfiler.Mark("ai-init");
  
--        PathTraverser?.OnGameTick(deltaTime);
+-        PathTraverser.OnGameTick(deltaTime);
 +        if (StratumEntityBehaviorTimings.Enabled)
 +        {
 +            long stratumPathTraverserStart = StratumEntityBehaviorTimings.GetTimestamp();

@@ -1,8 +1,8 @@
 diff --git a/VSEssentials/Entity/AI/AiTaskManager.cs b/VSEssentials/Entity/AI/AiTaskManager.cs
-index 86955cb..de8723c 100644
+index 7033c7b..6876fca 100644
 --- a/VSEssentials/Entity/AI/AiTaskManager.cs
 +++ b/VSEssentials/Entity/AI/AiTaskManager.cs
-@@ -76,10 +76,21 @@ public static class AiTaskRegistry
+@@ -78,10 +78,21 @@ public static class AiTaskRegistry
  
  public class AiRuntimeConfig : ModSystem
  {
@@ -24,7 +24,7 @@ index 86955cb..de8723c 100644
  
      public override void StartServerSide(ICoreServerAPI api)
      {
-@@ -90,10 +101,16 @@ public class AiRuntimeConfig : ModSystem
+@@ -92,10 +103,16 @@ public class AiRuntimeConfig : ModSystem
      private ICoreServerAPI? serverApi;
      private void onTick250ms(float obj)
      {
@@ -41,7 +41,7 @@ index 86955cb..de8723c 100644
  
  
  public sealed class AiTaskManager(Entity entity)
-@@ -129,18 +146,61 @@ public sealed class AiTaskManager(Entity entity)
+@@ -131,18 +148,61 @@ public sealed class AiTaskManager(Entity entity)
              wasRunAiTasks = false;
              return;
          }
@@ -108,7 +108,30 @@ index 86955cb..de8723c 100644
      }
  
      public void AddTask(IAiTask task)
-@@ -442,10 +502,30 @@ public sealed class AiTaskManager(Entity entity)
+@@ -241,11 +301,21 @@ public sealed class AiTaskManager(Entity entity)
+     /// <returns>False if the task is active and should stop</returns>
+     public bool ContinueTask(IAiTask? task, float deltaTime)
+     {
+         if (task == null || !activeTasksBySlot.Contains(task) || !task.CanContinueExecute()) return true;
+ 
+-        if (!task.ContinueExecute(deltaTime))
++        // Stratum start: per-AI-task-type timing (#7)
++        long stratumTaskStart = StratumEntityBehaviorTimings.GetTimestamp();
++        bool stratumContinue = task.ContinueExecute(deltaTime);
++        if (stratumTaskStart != 0L)
++        {
++            string stratumCategory = entity is EntityPlayer ? "players" : entity.IsCreature ? "creatures" : "inanimate";
++            AiTaskRegistry.TaskCodes.TryGetValue(task.GetType(), out string? taskCode);
++            StratumEntityBehaviorTimings.RecordNamed("entity.ai." + stratumCategory + ".task." + (taskCode ?? "unknown"), stratumTaskStart);
++        }
++        // Stratum end
++        if (!stratumContinue)
+         {
+             task.FinishExecute(false);
+             OnTaskStopped?.Invoke(task);
+             activeTasksBySlot[task.Slot] = null;
+             return false;
+@@ -472,10 +542,30 @@ public sealed class AiTaskManager(Entity entity)
  
      private readonly Entity entity = entity;
      private readonly List<IAiTask> tasks = [];
@@ -139,31 +162,3 @@ index 86955cb..de8723c 100644
      {
          foreach (IAiTask task in tasks)
          {
-@@ -491,16 +571,27 @@ public sealed class AiTaskManager(Entity entity)
-         {
-             IAiTask? task = activeTasksBySlot[index];
-             if (task == null) continue;
-             if (!task.CanContinueExecute()) continue;
- 
-+            // Stratum start: per-AI-task-type timing (#7)
-+            long stratumTaskStart = StratumEntityBehaviorTimings.GetTimestamp();
-+            // Stratum end
-             if (!task.ContinueExecute(dt))
-             {
-                 task.FinishExecute(false);
-                 OnTaskStopped?.Invoke(task);
-                 activeTasksBySlot[index] = null;
-             }
-+            // Stratum start: per-AI-task-type timing (#7)
-+            if (stratumTaskStart != 0L)
-+            {
-+                string stratumCategory = entity is EntityPlayer ? "players" : entity.IsCreature ? "creatures" : "inanimate";
-+                AiTaskRegistry.TaskCodes.TryGetValue(task.GetType(), out string taskCode);
-+                StratumEntityBehaviorTimings.RecordNamed("entity.ai." + stratumCategory + ".task." + (taskCode ?? "unknown"), stratumTaskStart);
-+            }
-+            // Stratum end
- 
-             if (entity.World.FrameProfiler.Enabled)
-             {
-                 entity.World.FrameProfiler.Mark("task-continueexec-", AiTaskRegistry.TaskCodes[task.GetType()]);
-             }

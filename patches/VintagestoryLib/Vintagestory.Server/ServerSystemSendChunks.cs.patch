@@ -1,5 +1,5 @@
 diff --git a/VintagestoryLib/Vintagestory.Server/ServerSystemSendChunks.cs b/VintagestoryLib/Vintagestory.Server/ServerSystemSendChunks.cs
-index 277d286..50e02a3 100644
+index a2e610e..2bc269f 100644
 --- a/VintagestoryLib/Vintagestory.Server/ServerSystemSendChunks.cs
 +++ b/VintagestoryLib/Vintagestory.Server/ServerSystemSendChunks.cs
 @@ -1,15 +1,17 @@
@@ -20,12 +20,13 @@ index 277d286..50e02a3 100644
  
  internal class ServerSystemSendChunks : ServerSystem
  {
-@@ -25,10 +27,24 @@ internal class ServerSystemSendChunks : ServerSystem
+@@ -25,11 +27,23 @@ internal class ServerSystemSendChunks : ServerSystem
  
  	private Dictionary<long, Packet_ServerChunk> packetsWithEntities = new Dictionary<long, Packet_ServerChunk>();
  
  	private Dictionary<long, Packet_ServerChunk> packetsWithoutEntities = new Dictionary<long, Packet_ServerChunk>();
  
+-	private List<long> workingSendList = new List<long>();
 +	private int stratumClientBudgetRotation;
 +
 +	private long stratumNextChunkRequestCleanupMs;
@@ -39,13 +40,12 @@ index 277d286..50e02a3 100644
 +	private readonly Dictionary<long, StratumTrackedChunkColumnRequest> stratumTrackedChunkColumnRequests = new Dictionary<long, StratumTrackedChunkColumnRequest>();
 +
 +	private readonly Dictionary<int, StratumClientChunkSendWindow> stratumClientChunkSendWindows = new Dictionary<int, StratumClientChunkSendWindow>();
-+
+ 
  	public override void Dispose()
  	{
  		chunkPackets = null;
  		chunksToSend = null;
- 		mapChunksToSend = null;
-@@ -54,46 +70,218 @@ internal class ServerSystemSendChunks : ServerSystem
+@@ -56,52 +70,231 @@ internal class ServerSystemSendChunks : ServerSystem
  	{
  		if (server.RunPhase != EnumServerRunPhase.RunGame)
  		{
@@ -88,6 +88,7 @@ index 277d286..50e02a3 100644
 -				sendAndEnqueueChunks(value2);
 +				stratumChunksSent += sendAndEnqueueChunks(value2, ref stratumChunkBudget, stratumChunkSending, ref stratumColumnRequestBudget, stratumChunkGeneration, stratumChunkRequestManagement, out bool deferredChunks, out bool deferredGeneration, out int columnRequests, out int skippedClientCap, out int skippedServerCap, out int skippedOutboundPressure, out int nearRingSends, out int farRingSends);
 +				stratumColumnRequests += columnRequests;
++				value2.recentChunkRequestsCount += columnRequests; // Stratum: feeds the 1.23 explorer backoff
 +				stratumSkippedClientCap += skippedClientCap;
 +				stratumSkippedServerCap += skippedServerCap;
 +				stratumSkippedOutboundPressure += skippedOutboundPressure;
@@ -223,6 +224,12 @@ index 277d286..50e02a3 100644
 +		farRingSends = 0;
  		int val = (int)Math.Ceiling((float)client.WorldData.Viewdistance / (float)MagicNum.ServerChunkSize);
  		int num = Math.Min(server.Config.MaxChunkRadius, val);
+ 		client.recentChunkRequestsCount = Math.Max(0, client.recentChunkRequestsCount - 1);
+ 		EnumGameMode currentGameMode = client.Player.WorldData.CurrentGameMode;
+ 		if (currentGameMode == EnumGameMode.Creative || currentGameMode == EnumGameMode.Spectator)
+ 		{
+ 			client.recentChunkRequestsCount = 0;
+ 		}
  		if (client.CurrentChunkSentRadius > num && client.forceSendChunks.Count == 0 && client.forceSendMapChunks.Count == 0)
  		{
 -			return;
@@ -258,6 +265,12 @@ index 277d286..50e02a3 100644
 +		List<long> list = stratumForceSendMapChunkRetry;
 +		list.Clear();
 +		int columnRequestBudget = MagicNum.ChunksColumnsToRequestPerTick * ((!client.IsLocalConnection) ? 1 : 4);
++		// Stratum: 1.23 backs a client off when it keeps asking for new columns (fast explorers). Same formula, applied to Stratum's budget.
++		int stratumRecentRequestFactor = columnRequestBudget > 0 ? client.recentChunkRequestsCount / columnRequestBudget : 0;
++		if (stratumRecentRequestFactor > 8)
++		{
++			columnRequestBudget = columnRequestBudget * 8 / stratumRecentRequestFactor;
++		}
 +		bool applyStratumGenerationBudget = stratumChunkGeneration.Enabled && (!client.IsLocalConnection || stratumChunkGeneration.IncludeLocalClients);
 +		if (applyStratumGenerationBudget)
 +		{
@@ -269,7 +282,7 @@ index 277d286..50e02a3 100644
  			Vec2i vec2i = server.WorldMap.MapChunkPosFromChunkIndex2D(forceSendMapChunk);
  			server.loadedMapChunks.TryGetValue(forceSendMapChunk, out var value);
  			if (value != null)
-@@ -125,18 +313,22 @@ internal class ServerSystemSendChunks : ServerSystem
+@@ -133,18 +326,22 @@ internal class ServerSystemSendChunks : ServerSystem
  					chunk = loadedChunk,
  					pos = pos,
  					withEntities = true
@@ -293,7 +306,7 @@ index 277d286..50e02a3 100644
  		}
  		foreach (ServerMapChunkWithCoord item4 in mapChunksToSend)
  		{
-@@ -193,26 +385,48 @@ internal class ServerSystemSendChunks : ServerSystem
+@@ -201,112 +398,382 @@ internal class ServerSystemSendChunks : ServerSystem
  			{
  				Id = 10,
  				Chunks = packet_ServerChunks2
@@ -306,7 +319,7 @@ index 277d286..50e02a3 100644
  			if (server.loadedMapRegions.TryGetValue(forceSendMapRegion, out var value3))
  			{
  				Vec3i vec3i = server.api.WorldManager.MapRegionPosFromIndex2D(forceSendMapRegion);
- 				server.SendPacketFast(client.Id, value3.ToPacket(vec3i.X, vec3i.Z));
+ 				server.SendPacketFast(client, value3.ToPacket(vec3i.X, vec3i.Z));
  				client.SetMapRegionSent(forceSendMapRegion);
  			}
  		}
@@ -317,34 +330,67 @@ index 277d286..50e02a3 100644
 +			GetStratumChunkSendWindow(client.Id, server.ElapsedMilliseconds, stratumChunkSending).ChunksSent += sent;
 +		}
 +		return sent;
-+	}
-+
+ 	}
+ 
+-	private int loadSendableChunksAtCurrentRadius(ConnectedClient client, int countChunks, int dimension)
 +	private int LoadSendableChunksAtBudget(ConnectedClient client, ref int clientChunkBudget, ref int stratumChunkBudget, bool applyStratumBudget, ref int columnRequestBudget, ref int stratumColumnRequestBudget, bool applyStratumGenerationBudget, StratumChunkRequestManagementConfig stratumChunkRequestManagement, ref int columnRequests, ref bool deferredGeneration, StratumChunkSendingConfig stratumChunkSending, ref int nearRingSends, ref int farRingSends, int dimension)
-+	{
+ 	{
+-		int num = MagicNum.ChunksColumnsToRequestPerTick * ((!client.IsLocalConnection) ? 1 : 4);
+-		int num2 = client.recentChunkRequestsCount / num;
+-		if (num2 > 8)
 +		int before = chunksToSend.Count;
 +		int result = loadSendableChunksAtCurrentRadius(client, clientChunkBudget, ref columnRequestBudget, ref stratumColumnRequestBudget, applyStratumGenerationBudget, stratumChunkRequestManagement, ref columnRequests, ref deferredGeneration, stratumChunkSending, ref nearRingSends, ref farRingSends, dimension);
 +		int added = chunksToSend.Count - before;
 +		clientChunkBudget -= added;
 +		if (applyStratumBudget)
-+		{
+ 		{
+-			num = num * 8 / num2;
+-		}
+-		if (num <= 0)
+-		{
+-			return 0;
 +			stratumChunkBudget -= added;
-+		}
+ 		}
 +
 +		return result;
- 	}
- 
--	private int loadSendableChunksAtCurrentRadius(ConnectedClient client, int countChunks, int dimension)
++	}
++
 +	private int loadSendableChunksAtCurrentRadius(ConnectedClient client, int countChunks, ref int columnRequestBudget, ref int stratumColumnRequestBudget, bool applyStratumGenerationBudget, StratumChunkRequestManagementConfig stratumChunkRequestManagement, ref int columnRequests, ref bool deferredGeneration, StratumChunkSendingConfig stratumChunkSending, ref int nearRingSends, ref int farRingSends, int dimension)
- 	{
--		int num = MagicNum.ChunksColumnsToRequestPerTick * ((!client.IsLocalConnection) ? 1 : 4);
++	{
  		Vec2i[] octagonPoints = ShapeUtil.GetOctagonPoints((int)client.Position.X / MagicNum.ServerChunkSize, (int)client.Position.Z / MagicNum.ServerChunkSize, client.CurrentChunkSentRadius);
+-		int num3 = 0;
+-		int num4 = dimension * 1024;
+-		workingSendList.Clear();
 +		PrioritizeStratumChunkCandidates(client, octagonPoints, stratumChunkRequestManagement);
- 		int num2 = 0;
- 		int num3 = dimension * 1024;
++		int num2 = 0;
++		int num3 = dimension * 1024;
  		for (int i = 0; i < octagonPoints.Length; i++)
  		{
  			int x = octagonPoints[i].X;
-@@ -238,10 +452,18 @@ internal class ServerSystemSendChunks : ServerSystem
+ 			int y = octagonPoints[i].Y;
+ 			bool flag = false;
+-			long num5 = server.WorldMap.MapChunkIndex2D(x, y);
+-			if (!server.WorldMap.IsValidChunkPos(x, num4, y))
++			long num4 = server.WorldMap.MapChunkIndex2D(x, y);
++			if (!server.WorldMap.IsValidChunkPos(x, num3, y))
+ 			{
+ 				continue;
+ 			}
+ 			for (int j = 0; j < server.WorldMap.ChunkMapSizeY; j++)
+ 			{
+-				long num6 = server.WorldMap.ChunkIndex3D(x, j + num4, y);
+-				if (client.DidSendChunk(num6) || toRemove.Contains(num6))
++				long num5 = server.WorldMap.ChunkIndex3D(x, j + num3, y);
++				if (client.DidSendChunk(num5) || toRemove.Contains(num5))
+ 				{
+ 					continue;
+ 				}
+-				ServerChunk loadedChunk = server.GetLoadedChunk(num6);
++				ServerChunk loadedChunk = server.GetLoadedChunk(num5);
+ 				if (loadedChunk != null)
+ 				{
+ 					if (countChunks > 0)
+ 					{
  						chunksToSend.Add(new ServerChunkWithCoord
  						{
  							chunk = loadedChunk,
@@ -361,35 +407,48 @@ index 277d286..50e02a3 100644
  						countChunks--;
  						if (!flag)
  						{
- 							if (!client.DidSendMapChunk(num4))
+-							if (!client.DidSendMapChunk(num5))
++							if (!client.DidSendMapChunk(num4))
  							{
-@@ -258,41 +480,407 @@ internal class ServerSystemSendChunks : ServerSystem
+ 								mapChunksToSend.Add(new ServerMapChunkWithCoord
+ 								{
+ 									chunkX = x,
+ 									chunkZ = y,
+ 									mapchunk = (loadedChunk.MapChunk as ServerMapChunk),
+-									index2d = num5
++									index2d = num4
+ 								});
+ 							}
+ 							flag = true;
+ 						}
  					}
- 					num2++;
+-					num3++;
++					num2++;
  				}
- 				else
+-				else if (server.AutoGenerateChunks)
++				else
  				{
--					if (num <= 0)
+-					workingSendList.Add(num5);
+-					num3++;
 +					int distanceRing = GetStratumChunkDistanceRing(client, x, y);
 +					if (columnRequestBudget <= 0)
- 					{
++					{
 +						if (server.AutoGenerateChunks && !server.ChunkColumnRequested.ContainsKey(num4))
 +						{
 +							TrackStratumChunkColumnRequest(num4, x, y, client, distanceRing, StratumChunkColumnRequestState.Deferred);
 +							deferredGeneration = true;
 +							num2++;
 +						}
- 						continue;
- 					}
- 					if (!server.ChunkColumnRequested.ContainsKey(num4) && server.AutoGenerateChunks)
- 					{
- 						server.ChunkColumnRequested[num4] = 1;
++						continue;
++					}
++					if (!server.ChunkColumnRequested.ContainsKey(num4) && server.AutoGenerateChunks)
++					{
++						server.ChunkColumnRequested[num4] = 1;
 +						TrackStratumChunkColumnRequest(num4, x, y, client, distanceRing, StratumChunkColumnRequestState.Queued);
- 						lock (server.requestedChunkColumnsLock)
- 						{
- 							server.requestedChunkColumns.Enqueue(num4);
- 						}
--						num--;
++						lock (server.requestedChunkColumnsLock)
++						{
++							server.requestedChunkColumns.Enqueue(num4);
++						}
 +						columnRequestBudget--;
 +						columnRequests++;
 +						if (applyStratumGenerationBudget)
@@ -400,14 +459,16 @@ index 277d286..50e02a3 100644
 +					else if (server.AutoGenerateChunks)
 +					{
 +						TrackStratumChunkColumnRequest(num4, x, y, client, distanceRing, StratumChunkColumnRequestState.Queued);
- 					}
- 					num2++;
++					}
++					num2++;
  				}
  			}
  		}
- 		return num2;
- 	}
- 
+-		int num7 = 0;
+-		if (workingSendList.Count > 0 && num > 0)
++		return num2;
++	}
++
 +	private void PrioritizeStratumChunkCandidates(ConnectedClient client, Vec2i[] octagonPoints, StratumChunkRequestManagementConfig config)
 +	{
 +		if (octagonPoints.Length <= 1 || !config.Enabled || !config.PrioritizeMovingDirection || config.ForwardPredictionBlocks <= 0)
@@ -494,7 +555,8 @@ index 277d286..50e02a3 100644
 +	private int CleanupStratumChunkColumnRequests(StratumChunkRequestManagementConfig config)
 +	{
 +		if (!config.Enabled || !config.CancelStalePendingRequests)
-+		{
+ 		{
+-			lock (server.requestedChunkColumnsLock)
 +			stratumTrackedChunkColumnRequests.Clear();
 +			return 0;
 +		}
@@ -566,7 +628,8 @@ index 277d286..50e02a3 100644
 +		lock (server.requestedChunkColumnsLock)
 +		{
 +			if (!server.requestedChunkColumns.Contains(mapChunkIndex))
-+			{
+ 			{
+-				foreach (long workingSend in workingSendList)
 +				return false;
 +			}
 +
@@ -584,10 +647,20 @@ index 277d286..50e02a3 100644
 +			foreach (int clientId in request.Requesters.Keys)
 +			{
 +				if (server.Clients.TryGetValue(clientId, out ConnectedClient client) && IsStratumChunkColumnInClientRange(client, request, config))
-+				{
+ 				{
+-					if (!server.ChunkColumnRequested.ContainsKey(workingSend))
+-					{
+-						server.ChunkColumnRequested[workingSend] = 1;
+-						server.requestedChunkColumns.Enqueue(workingSend);
+-						num7++;
+-						if (--num == 0)
+-						{
+-							break;
+-						}
+-					}
 +					return true;
-+				}
-+			}
+ 				}
+ 			}
 +
 +			return false;
 +		}
@@ -647,14 +720,15 @@ index 277d286..50e02a3 100644
 +		lock (server.requestedChunkColumnsLock)
 +		{
 +			return server.requestedChunkColumns.Count;
-+		}
-+	}
-+
+ 		}
+-		client.recentChunkRequestsCount += num7;
+-		return num3;
+ 	}
+ 
  	private Packet_ServerChunk collectChunk(ServerChunk serverChunk, int chunkX, int chunkY, int chunkZ, ConnectedClient client, bool withEntities)
  	{
  		long num = server.WorldMap.ChunkIndex3D(chunkX, chunkY, chunkZ);
- 		client.SetChunkSent(num);
- 		chunksSent++;
+@@ -315,11 +782,118 @@ internal class ServerSystemSendChunks : ServerSystem
  		Dictionary<long, Packet_ServerChunk> dictionary = (withEntities ? packetsWithEntities : packetsWithoutEntities);
  		if (dictionary.TryGetValue(num, out var value))
  		{

@@ -1,12 +1,12 @@
 diff --git a/VintagestoryLib/Vintagestory.Server.Network/TcpNetConnection.cs b/VintagestoryLib/Vintagestory.Server.Network/TcpNetConnection.cs
-index ae86835..a99c8d5 100644
+index bedd3f6..fc00d6a 100644
 --- a/VintagestoryLib/Vintagestory.Server.Network/TcpNetConnection.cs
 +++ b/VintagestoryLib/Vintagestory.Server.Network/TcpNetConnection.cs
-@@ -35,26 +35,39 @@ public class TcpNetConnection : NetConnection
+@@ -27,26 +27,39 @@ public class TcpNetConnection : NetConnection
+ 
+ 	public bool Connected;
  
  	private bool _disposed;
- 
- 	private Memory<byte> dataRcvBuf = new byte[4096];
  
 -	private CancellationTokenSource cts;
 +	internal CancellationTokenSource cts;
@@ -43,52 +43,64 @@ index ae86835..a99c8d5 100644
  
  	private async Task ReceiveData()
  	{
-@@ -161,11 +174,18 @@ public class TcpNetConnection : NetConnection
- 			NetIncomingMessage.WriteInt(array, num | (int)((compressedFlag ? 1u : 0u) << 31));
- 			for (int i = 0; i < num; i++)
- 			{
- 				array[4 + i] = data[i];
- 			}
--			TcpSocket.SendAsync(array, SocketFlags.None, cts.Token);
-+			if (stratumSendQueue != null)
-+			{
-+				stratumSendQueue.Enqueue(array);
-+			}
-+			else
-+			{
-+				TcpSocket.SendAsync(array, SocketFlags.None, cts.Token);
-+			}
- 			return EnumSendResult.Ok;
- 		}
- 		catch
+@@ -137,14 +150,23 @@ public class TcpNetConnection : NetConnection
  		{
- 			InvokeDisconnected();
-@@ -180,11 +200,23 @@ public class TcpNetConnection : NetConnection
+ 			byte[] array = ArrayPool<byte>.Shared.Rent(data.Length + 4);
+ 			NetIncomingMessage.WriteMessageUnsafe(array, data, isCompressed);
+ 			try
+ 			{
+-				ValueTask<int> valueTask = TcpSocket.SendAsync(array.AsMemory(0, data.Length + 4), SocketFlags.None, cts.Token);
+-				if (!valueTask.IsCompleted)
++				if (stratumSendQueue != null)
+ 				{
+-					valueTask.AsTask().Wait();
++					// Stratum: the queue sends whole arrays, and a rented one can be longer than the frame.
++					stratumSendQueue.Enqueue(array.AsSpan(0, data.Length + 4).ToArray());
++					ArrayPool<byte>.Shared.Return(array);
++				}
++				else
++				{
++					ValueTask<int> valueTask = TcpSocket.SendAsync(array.AsMemory(0, data.Length + 4), SocketFlags.None, cts.Token);
++					if (!valueTask.IsCompleted)
++					{
++						valueTask.AsTask().Wait();
++					}
+ 				}
+ 			}
+ 			finally
+ 			{
+ 				ArrayPool<byte>.Shared.Return(data);
+@@ -165,14 +187,26 @@ public class TcpNetConnection : NetConnection
  			return EnumSendResult.Disconnected;
  		}
  		try
  		{
- 			NetIncomingMessage.WriteInt(dataWithLength, length | (int)((compressedFlag ? 1u : 0u) << 31));
--			TcpSocket.SendAsync(dataWithLength, SocketFlags.None, cts.Token);
+ 			NetIncomingMessage.WriteHeaderUnsafe(rawMessage, length, isCompressed);
+-			ValueTask<int> valueTask = TcpSocket.SendAsync(rawMessage, SocketFlags.None, cts.Token);
+-			if (!valueTask.IsCompleted)
 +			if (stratumSendQueue != null)
-+			{
+ 			{
+-				valueTask.AsTask().Wait();
 +				// Stratum: enqueue instead of sending directly. StratumSendQueue is the only
 +				// caller of TcpSocket.SendAsync for this connection when enabled, so packets
 +				// from this method and from Send() above stay in FIFO order relative to each
 +				// other even when producers run on different threads (tick thread, physics
 +				// offthreads). See StratumSendQueue for the full rationale.
-+				stratumSendQueue.Enqueue(dataWithLength);
++				stratumSendQueue.Enqueue(rawMessage);
 +			}
 +			else
 +			{
-+				TcpSocket.SendAsync(dataWithLength, SocketFlags.None, cts.Token);
-+			}
++				ValueTask<int> valueTask = TcpSocket.SendAsync(rawMessage, SocketFlags.None, cts.Token);
++				if (!valueTask.IsCompleted)
++				{
++					valueTask.AsTask().Wait();
++				}
+ 			}
  			return EnumSendResult.Ok;
  		}
  		catch
  		{
- 			InvokeDisconnected();
-@@ -266,10 +298,27 @@ public class TcpNetConnection : NetConnection
+@@ -249,10 +283,27 @@ public class TcpNetConnection : NetConnection
  		return TcpSocket == ((TcpNetConnection)connection).TcpSocket;
  	}
  
@@ -116,7 +128,7 @@ index ae86835..a99c8d5 100644
  			return;
  		}
  		try
-@@ -281,10 +330,12 @@ public class TcpNetConnection : NetConnection
+@@ -264,10 +315,12 @@ public class TcpNetConnection : NetConnection
  		}
  	}
  
@@ -129,7 +141,7 @@ index ae86835..a99c8d5 100644
  			cts?.Cancel();
  		}
  		catch
-@@ -302,10 +353,11 @@ public class TcpNetConnection : NetConnection
+@@ -285,10 +338,11 @@ public class TcpNetConnection : NetConnection
  
  	internal void InvokeDisconnected()
  	{

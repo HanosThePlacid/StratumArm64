@@ -1,20 +1,20 @@
 diff --git a/VintagestoryLib/Vintagestory.Common/InventoryNetworkUtil.cs b/VintagestoryLib/Vintagestory.Common/InventoryNetworkUtil.cs
-index 695dd63..3f66e83 100644
+index af98580..013f3df 100644
 --- a/VintagestoryLib/Vintagestory.Common/InventoryNetworkUtil.cs
 +++ b/VintagestoryLib/Vintagestory.Common/InventoryNetworkUtil.cs
-@@ -3,10 +3,11 @@ using System.Buffers;
- using System.Collections.Generic;
- using System.IO;
+@@ -4,10 +4,11 @@ using System.IO;
  using Vintagestory.API.Common;
  using Vintagestory.API.Config;
+ using Vintagestory.API.Datastructures;
  using Vintagestory.API.Server;
+ using Vintagestory.Datastructures;
 +using Vintagestory.Server;
  
  namespace Vintagestory.Common;
  
  public class InventoryNetworkUtil : IInventoryNetworkUtil
  {
-@@ -52,10 +53,12 @@ public class InventoryNetworkUtil : IInventoryNetworkUtil
+@@ -61,10 +62,12 @@ public class InventoryNetworkUtil : IInventoryNetworkUtil
  		HandleClientPacket(byPlayer, packetId, packet_Client);
  	}
  
@@ -27,7 +27,7 @@ index 695dd63..3f66e83 100644
  		{
  		case 7:
  			handleActivateInventorySlotPacket(byPlayer, packet, worldData);
-@@ -217,13 +220,28 @@ public class InventoryNetworkUtil : IInventoryNetworkUtil
+@@ -226,13 +229,28 @@ public class InventoryNetworkUtil : IInventoryNetworkUtil
  			((ICoreServerAPI)Api).Network.SendArbitraryPacket(doubleUpdatePacket, (IServerPlayer)owningPlayer);
  		}
  	}
@@ -57,15 +57,15 @@ index 695dd63..3f66e83 100644
  			Packet_Server packet = new Packet_Server
  			{
  				Id = 30,
-@@ -244,18 +262,20 @@ public class InventoryNetworkUtil : IInventoryNetworkUtil
+@@ -252,18 +270,20 @@ public class InventoryNetworkUtil : IInventoryNetworkUtil
  		}
  		finally
  		{
- 			ArrayPool<byte>.Shared.Return(array);
+ 			arrayPoolReturner.Dispose();
  		}
 +		// Stratum: a rejected move or flip needs an authoritative rollback regardless of
 +		// CanView, so both ends go through SendInventoryContents with force: true.
- 		switch (packetId)
+ 		switch (forClientPacketId)
  		{
  		case 7:
 -			SendInventoryContents(byPlayer, inv.InventoryID);
@@ -81,7 +81,7 @@ index 695dd63..3f66e83 100644
  		{
  			Packet_FlipItemstacks flipitemstacks = packet_Client.Flipitemstacks;
  			string[] invIds = new string[2] { flipitemstacks.SourceInventoryId, flipitemstacks.TargetInventoryId };
-@@ -266,20 +286,41 @@ public class InventoryNetworkUtil : IInventoryNetworkUtil
+@@ -274,20 +294,41 @@ public class InventoryNetworkUtil : IInventoryNetworkUtil
  		}
  	}
  
@@ -108,7 +108,7 @@ index 695dd63..3f66e83 100644
  
  	public static Packet_Server getDoubleUpdatePacket(IPlayer player, string[] invIds, int[] slotIds)
  	{
- 		IInventory inventory = player.InventoryManager.GetInventory(invIds[0]);
+ 		IInventory? inventory = player.InventoryManager.GetInventory(invIds[0]);
  		IInventory inventory2 = player.InventoryManager.GetInventory(invIds[1]);
 -		ItemStack itemstack = inventory[slotIds[0]].Itemstack;
 -		ItemStack itemstack2 = inventory2[slotIds[1]].Itemstack;
@@ -127,7 +127,7 @@ index 695dd63..3f66e83 100644
  			ClientId = player.ClientId,
  			InventoryId1 = invIds[0],
  			InventoryId2 = invIds[1],
-@@ -338,10 +379,12 @@ public class InventoryNetworkUtil : IInventoryNetworkUtil
+@@ -346,10 +387,12 @@ public class InventoryNetworkUtil : IInventoryNetworkUtil
  		return packet_InventoryContents;
  	}
  

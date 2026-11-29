@@ -90,7 +90,7 @@ public class SendQueueDisconnectScenarios : AtlasScenarioBase
 			?? throw new InvalidOperationException("ProcessNetMessage was not on the server");
 		process.Invoke(server, new[] { message });
 
-		byte[] expected = ConnectionHarness.PreparedQueryAnswer();
+		byte[] expected = ConnectionHarness.PreparedQueryAnswer(server);
 		byte[] received = new byte[expected.Length];
 		int filled = 0;
 		Socket socket = harness.Client.Client;
@@ -261,12 +261,13 @@ public class SendQueueDisconnectScenarios : AtlasScenarioBase
 			return message;
 		}
 
-		public static byte[] PreparedQueryAnswer()
+		// 1.23 answers the server query from ServerMain's own prepared buffer (Stratum's
+		// StratumServerListQuery was retired when vanilla adopted the same approach).
+		public static byte[] PreparedQueryAnswer(object server)
 		{
-			Type queryType = Type.GetType("Vintagestory.Server.StratumServerListQuery, VintagestoryLib")
-				?? throw new InvalidOperationException("StratumServerListQuery was not in the loaded lib");
-			object instance = queryType.GetField("Instance", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
-			return (byte[])queryType.GetProperty("PreparedPacket", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(instance)!;
+			FieldInfo field = server.GetType().GetField("currentServerQueryAnswerSerialized", BindingFlags.Instance | BindingFlags.NonPublic)
+				?? throw new InvalidOperationException("currentServerQueryAnswerSerialized was not on the server");
+			return (byte[])field.GetValue(server)!;
 		}
 
 		public static void SetMaxPendingBytes(int bytes)

@@ -1,14 +1,14 @@
 diff --git a/VSEssentials/Entity/Pathfinding/Astar/WaypointsTraverser.cs b/VSEssentials/Entity/Pathfinding/Astar/WaypointsTraverser.cs
-index 365cdfa..5144597 100644
+index 4bc07ba..410a711 100644
 --- a/VSEssentials/Entity/Pathfinding/Astar/WaypointsTraverser.cs
 +++ b/VSEssentials/Entity/Pathfinding/Astar/WaypointsTraverser.cs
-@@ -18,10 +18,16 @@ namespace Vintagestory.Essentials
+@@ -16,10 +16,16 @@ namespace Vintagestory.Essentials
          Vec3f targetVec = new Vec3f();
  
-         List<Vec3d> waypoints;
-         List<Vec3d> newWaypoints;
-         private PathfinderTask asyncSearchObject;
-+        private BlockPos stratumAsyncTargetBlockPos;
+         List<Vec3d>? waypoints;
+         List<Vec3d>? newWaypoints;
+         private PathfinderTask? asyncSearchObject;
++        private BlockPos? stratumAsyncTargetBlockPos;
 +        private float stratumAsyncModeMinFleeDistance;
 +        private int stratumConsecutivePathFailures;
 +        private long stratumPathCooldownUntilMs;
@@ -17,25 +17,25 @@ index 365cdfa..5144597 100644
  
          int waypointToReachIndex = 0;
          long lastWaypointIncTotalMs;
-         Vec3d desiredTarget;
+         Vec3d? desiredTarget;
  
-@@ -72,10 +78,11 @@ namespace Vintagestory.Essentials
+@@ -63,10 +69,11 @@ namespace Vintagestory.Essentials
+             {
+                 psys = entity.World.Api.ModLoader.GetModSystem<PathfindSystem>() ?? throw new Exception("Waypoints traverser needs PathfindSystem");
+                 asyncPathfinder = entity.World.Api.ModLoader.GetModSystem<PathfindingAsync>() ?? throw new Exception("Waypoints traverser needs PathfindingAsync");
              }
- 
-             psys = entity.World.Api.ModLoader.GetModSystem<PathfindSystem>();
-             asyncPathfinder = entity.World.Api.ModLoader.GetModSystem<PathfindingAsync>();
              this.creatureType = creatureType;
 +            StratumReadPathfindingConfig();
          }
  
-         public void FollowRoute(List<Vec3d> swoopPath, float movingSpeed, float targetDistance, Action OnGoalReached, Action OnStuck)
+         public void FollowRoute(List<Vec3d> swoopPath, float movingSpeed, float targetDistance, Action? OnGoalReached, Action? OnStuck)
          {
              waypoints = swoopPath;
-@@ -130,11 +137,12 @@ namespace Vintagestory.Essentials
+@@ -123,11 +130,12 @@ namespace Vintagestory.Essentials
  
  
  
-         public override bool NavigateTo_Async(Vec3d target, float movingSpeed, float targetDistance, Action OnGoalReached, Action OnStuck, Action onNoPath = null, int searchDepth = 999, int mhdistanceTolerance = 0, EnumAICreatureType? creatureType = null)
+         public override bool NavigateTo_Async(Vec3d target, float movingSpeed, float targetDistance, Action? OnGoalReached, Action? OnStuck, Action? onNoPath = null, int searchDepth = 999, int mhdistanceTolerance = 0, EnumAICreatureType? creatureType = null, GaitMeta? preferredGait = null)
          {
 -            if (this.asyncSearchObject != null) return false;  // Allow the one in progress to finish before trying another - maybe more than one AI task in the same tick tries to find a path?
 +            BlockPos targetBlockPos = target.AsBlockPos;
@@ -45,7 +45,7 @@ index 365cdfa..5144597 100644
              if (creatureType != null) this.creatureType = (EnumAICreatureType)creatureType;
  
              // these all have to be saved because they are local parameters, but not used until we call AfterFoundPath()
-@@ -149,19 +157,20 @@ namespace Vintagestory.Essentials
+@@ -143,19 +151,20 @@ namespace Vintagestory.Essentials
              {
                  HandleNoPath();
                  return false;
@@ -58,7 +58,7 @@ index 365cdfa..5144597 100644
          }
  
  
-         public override bool Flee_Async(Vec3d fleeFromPos, float fleeDistance, float movingSpeed, Action OnGoalReached, Action OnStuck, Action onNoPath = null, int searchDepth = 999, EnumAICreatureType? creatureType = null)
+         public override bool Flee_Async(Vec3d fleeFromPos, float fleeDistance, float movingSpeed, Action? OnGoalReached, Action? OnStuck, Action? onNoPath = null, int searchDepth = 999, EnumAICreatureType? creatureType = null, GaitMeta? preferredGait = null)
          {
 -            if (this.asyncSearchObject != null) return false;  // Allow the one in progress to finish before trying another - maybe more than one AI task in the same tick tries to find a path?
 +            BlockPos targetBlockPos = fleeFromPos.AsBlockPos;
@@ -68,7 +68,7 @@ index 365cdfa..5144597 100644
              if (creatureType != null) this.creatureType = (EnumAICreatureType)creatureType;
  
              // these all have to be saved because they are local parameters, but not used until we call AfterFoundPath()
-@@ -176,11 +185,11 @@ namespace Vintagestory.Essentials
+@@ -171,11 +180,11 @@ namespace Vintagestory.Essentials
              {
                  HandleNoPath();
                  return false;
@@ -81,7 +81,7 @@ index 365cdfa..5144597 100644
          }
  
  
-@@ -212,36 +221,41 @@ namespace Vintagestory.Essentials
+@@ -207,36 +216,41 @@ namespace Vintagestory.Essentials
              var bh = entity.GetBehavior<EntityBehaviorControlledPhysics>();
              float stepHeight = bh == null ? 0.6f : bh.StepHeight;
              bool avoidFall = entity.Properties.FallDamage && entity.Properties.Attributes?["reckless"].AsBool(false) != true;
@@ -124,7 +124,7 @@ index 365cdfa..5144597 100644
              // Debug visualization
              if (PathFindDebug)
              {
-@@ -308,10 +322,100 @@ namespace Vintagestory.Essentials
+@@ -303,10 +317,100 @@ namespace Vintagestory.Essentials
                  Active = false;
                  OnNoPath.Invoke();
              }
@@ -221,7 +221,7 @@ index 365cdfa..5144597 100644
 +        }
 +
  
-         public override bool WalkTowards(Vec3d target, float movingSpeed, float targetDistance, Action OnGoalReached, Action OnStuck, EnumAICreatureType creatureType = EnumAICreatureType.Default)
+         public override bool WalkTowards(Vec3d? target, float movingSpeed, float targetDistance, Action? OnGoalReached, Action? OnStuck, EnumAICreatureType? creatureType = null, GaitMeta? preferredGait = null)
          {
              waypoints = new List<Vec3d>();
-             waypoints.Add(target);
+             if (target != null) waypoints.Add(target);

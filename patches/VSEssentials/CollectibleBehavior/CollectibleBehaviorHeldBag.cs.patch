@@ -1,8 +1,8 @@
 diff --git a/VSEssentials/CollectibleBehavior/CollectibleBehaviorHeldBag.cs b/VSEssentials/CollectibleBehavior/CollectibleBehaviorHeldBag.cs
-index 940bfd0..c2cb7f5 100644
+index dfed0e3..796c93e 100644
 --- a/VSEssentials/CollectibleBehavior/CollectibleBehaviorHeldBag.cs
 +++ b/VSEssentials/CollectibleBehavior/CollectibleBehaviorHeldBag.cs
-@@ -76,11 +76,13 @@ namespace Vintagestory.GameContent
+@@ -84,11 +84,13 @@ namespace Vintagestory.GameContent
              return contents.ToArray();
          }
  
@@ -17,7 +17,7 @@ index 940bfd0..c2cb7f5 100644
  
              foreach (var val in slotsTree)
              {
-@@ -244,10 +246,12 @@ namespace Vintagestory.GameContent
+@@ -306,10 +308,12 @@ namespace Vintagestory.GameContent
              return true;
          }
  
@@ -30,7 +30,7 @@ index 940bfd0..c2cb7f5 100644
  
          public void OnEntityDespawn(ItemSlot itemslot, int slotIndex, Entity onEntity, EntityDespawnData despawn)
          {
-@@ -320,10 +324,12 @@ namespace Vintagestory.GameContent
+@@ -382,10 +386,12 @@ namespace Vintagestory.GameContent
                  return;
              }
  
@@ -43,7 +43,7 @@ index 940bfd0..c2cb7f5 100644
              if (onEntity.World.Side == EnumAppSide.Client) // Let the client decide when to open/close inventories
              {
                  long timeNow = Environment.TickCount64;
-@@ -383,14 +389,18 @@ namespace Vintagestory.GameContent
+@@ -445,14 +451,18 @@ namespace Vintagestory.GameContent
              List<ItemSlot> bagslots = new List<ItemSlot> { bagSlot };
  
              if (wrapperInv != null)
@@ -62,17 +62,17 @@ index 940bfd0..c2cb7f5 100644
  
              if (entity.World.Side == EnumAppSide.Server)
              {
-@@ -416,11 +426,12 @@ namespace Vintagestory.GameContent
-         public void OnReceivedClientPacket(IServerPlayer player, int packetid, byte[] data, ItemSlot bagSlot, int slotIndex, ref EnumHandling handled)
+@@ -479,11 +489,12 @@ namespace Vintagestory.GameContent
          {
              // Rennorb 23.06.2026 security: This does not do access checks for any operations - those are validated in the attachable behavior.
-             if (packetid < 1000)
+             switch (packetId)
              {
+                 case < 1000:
 -                    if (wrapperInv != null && wrapperInv.HasOpened(player))
 +                    // Stratum: a slot packet needs current access, not just a window opened earlier.
 +                    if (wrapperInv != null && StratumInventoryPrivacy.CanAccess(wrapperInv, player) && wrapperInv.HasOpened(player))
                      {
-                         wrapperInv.InvNetworkUtil.HandleClientPacket(player, packetid, data);
+                         wrapperInv.InvNetworkUtil.HandleClientPacket(player, packetId, packetData);
                          handled = EnumHandling.PreventSubsequent;
                      }
  

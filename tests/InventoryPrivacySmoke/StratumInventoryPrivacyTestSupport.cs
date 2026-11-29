@@ -31,7 +31,7 @@ public sealed class StratumTestPlayer : IPlayer
 	public EntityPlayer Entity => entity;
 	public IPlayerInventoryManager InventoryManager => inventoryManager;
 	public bool IsInInteractionRangeOf(Entity rangeEntity, float slack = .25f) => StratumInRange && ReferenceEquals(rangeEntity, StratumRangeEntity);
-	bool IPlayer.IsInInteractionRangeOf(BlockPos blockPos, float slack) => throw new NotSupportedException();
+	bool IPlayer.IsInInteractionRangeOf(FastBlockPos blockPos, float slack) => throw new NotSupportedException();
 
 	public IPlayerRole Role { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
 	public PlayerGroupMembership[] Groups => throw new NotSupportedException();
@@ -65,21 +65,22 @@ public sealed class StratumTestInventoryManager : IPlayerInventoryManager
 	public IEnumerable<InventoryBase> InventoriesOrdered => throw new NotSupportedException();
 	public List<IInventory> OpenedInventories => throw new NotSupportedException();
 	public ItemSlot MouseItemSlot => throw new NotSupportedException();
-	public ItemSlot CurrentHoveredSlot { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+	public ItemSlot? CurrentHoveredSlot { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
 	public bool DropMouseSlotItems(bool dropAll) => throw new NotSupportedException();
-	public bool DropItem(ItemSlot slot, bool fullStack) => throw new NotSupportedException();
+	public bool DropItem(ItemSlot? slot, bool fullStack) => throw new NotSupportedException();
 	public void NotifySlot(IPlayer player, ItemSlot slot) => throw new NotSupportedException();
 	public string GetInventoryName(string inventoryClassName) => throw new NotSupportedException();
 	public IInventory GetOwnInventory(string inventoryClassName) => throw new NotSupportedException();
 	public bool GetInventory(string invID, [MaybeNullWhen(false)] out InventoryBase invFound) => throw new NotSupportedException();
 	public ItemStack GetHotbarItemstack(int slotId) => throw new NotSupportedException();
+	public int GetHotbarSlotIndex(int slotId) => throw new NotSupportedException();
 	public IInventory GetHotbarInventory() => throw new NotSupportedException();
-	public ItemSlot GetBestSuitedSlot(ItemSlot sourceSlot, bool onlyPlayerInventory, ItemStackMoveOperation op = null!, List<ItemSlot> skipSlots = null!) => throw new NotSupportedException();
-	public ItemSlot GetBestSuitedSlot(ItemSlot sourceSlot, ItemStackMoveOperation op, List<ItemSlot> skipSlots) => throw new NotSupportedException();
+	public ItemSlot? GetBestSuitedSlot(ItemSlot sourceSlot, bool onlyPlayerInventory, ItemStackMoveOperation? op = null, List<ItemSlot>? skipSlots = null) => throw new NotSupportedException();
+	public ItemSlot? GetBestSuitedSlot(ItemSlot sourceSlot, ItemStackMoveOperation? op, List<ItemSlot>? skipSlots) => throw new NotSupportedException();
 	public object[] TryTransferAway(ItemSlot sourceSlot, ref ItemStackMoveOperation op, bool onlyPlayerInventory, bool slotNotifyEffect = false) => throw new NotSupportedException();
-	public object[] TryTransferAway(ItemSlot sourceSlot, ref ItemStackMoveOperation op, bool onlyPlayerInventory, StringBuilder shiftClickDebugText, bool slotNotifyEffect = false) => throw new NotSupportedException();
-	public object TryTransferTo(ItemSlot sourceSlot, ItemSlot targetSlot, ref ItemStackMoveOperation op) => throw new NotSupportedException();
-	public bool TryGiveItemstack(ItemStack itemstack, bool slotNotifyEffect = false) => throw new NotSupportedException();
+	public object[]? TryTransferAway(ItemSlot sourceSlot, ref ItemStackMoveOperation op, bool onlyPlayerInventory, StringBuilder? shiftClickDebugText, bool slotNotifyEffect = false) => throw new NotSupportedException();
+	public object? TryTransferTo(ItemSlot sourceSlot, ItemSlot? targetSlot, ref ItemStackMoveOperation op) => throw new NotSupportedException();
+	public bool TryGiveItemstack(ItemStack? itemstack, bool slotNotifyEffect = false) => throw new NotSupportedException();
 	public object OpenInventory(IInventory inventory) => throw new NotSupportedException();
 	public object CloseInventory(IInventory inventory) => throw new NotSupportedException();
 	public void CloseInventoryAndSync(IInventory inventory) => throw new NotSupportedException();

@@ -147,13 +147,19 @@ internal static class VanillaBootstrap
 		client.Timeout = TimeSpan.FromSeconds(30);
 		string json = client.GetStringAsync(VersionManifestUrl).GetAwaiter().GetResult();
 		using JsonDocument document = JsonDocument.Parse(json);
-		if (!document.RootElement.TryGetProperty(version, out JsonElement versionElement))
+		// The Anego manifest lists stable and release-candidate builds only. Pre-releases are
+		// pinned in forks.json (vanillaArchives) in the same shape, embedded at build time.
+		using JsonDocument pinnedDocument = LoadPinnedCatalog();
+		JsonElement versionElement;
+		if (!document.RootElement.TryGetProperty(version, out versionElement)
+			&& !(pinnedDocument.RootElement.TryGetProperty("vanillaArchives", out JsonElement pinnedArchives)
+				&& pinnedArchives.TryGetProperty(version, out versionElement)))
 		{
-			throw new InvalidOperationException("Vintage Story version not found in Anego manifest: " + version);
+			throw new InvalidOperationException("Vintage Story version not found in Anego manifest or forks.json vanillaArchives: " + version);
 		}
 		if (!versionElement.TryGetProperty(platformKey, out JsonElement platformElement))
 		{
-			throw new InvalidOperationException("Vintage Story server archive not found in Anego manifest for " + platformKey + " " + version);
+			throw new InvalidOperationException("Vintage Story server archive not found for " + platformKey + " " + version);
 		}
 
 		string fileName = RequiredString(platformElement, "filename");
@@ -344,9 +350,7 @@ internal static class VanillaBootstrap
 	{
 		string majorMinor = MajorMinor(baseGameVersion);
 
-		using Stream resource = typeof(VanillaBootstrap).Assembly.GetManifestResourceStream(Arm64CatalogResourceName)
-			?? throw new InvalidOperationException("Embedded resource missing: " + Arm64CatalogResourceName);
-		using JsonDocument document = JsonDocument.Parse(resource);
+		using JsonDocument document = LoadPinnedCatalog();
 
 		if (document.RootElement.TryGetProperty("arm64NativeOverlays", out JsonElement overlays))
 		{
@@ -367,6 +371,13 @@ internal static class VanillaBootstrap
 		throw new InvalidOperationException(
 			"No pinned arm64 native overlay for Vintage Story " + majorMinor + ".x in forks.json. " +
 			"Add one under arm64NativeOverlays from https://github.com/anegostudios/VintagestoryServerArm64/releases.");
+	}
+
+	private static JsonDocument LoadPinnedCatalog()
+	{
+		using Stream resource = typeof(VanillaBootstrap).Assembly.GetManifestResourceStream(Arm64CatalogResourceName)
+			?? throw new InvalidOperationException("Embedded resource missing: " + Arm64CatalogResourceName);
+		return JsonDocument.Parse(resource);
 	}
 
 	private static string MajorMinor(string version)

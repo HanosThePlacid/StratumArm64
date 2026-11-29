@@ -1,12 +1,12 @@
 diff --git a/VSEssentials/Entity/Behavior/BehaviorSelectionBoxes.cs b/VSEssentials/Entity/Behavior/BehaviorSelectionBoxes.cs
-index 75cb94b..742e898 100644
+index a293ff2..447fdc5 100644
 --- a/VSEssentials/Entity/Behavior/BehaviorSelectionBoxes.cs
 +++ b/VSEssentials/Entity/Behavior/BehaviorSelectionBoxes.cs
-@@ -284,12 +284,14 @@ namespace Vintagestory.GameContent
+@@ -315,12 +315,14 @@ namespace Vintagestory.GameContent
              return foundIndex;
          }
  
-         public Vec3d GetCenterPosOfBox(int selectionBoxIndex)
+         public virtual Vec3d GetCenterPosOfBox(int selectionBoxIndex)
          {
 -            if (selectionBoxIndex >= selectionBoxes.Length) return null;
 -            var apap = selectionBoxes[selectionBoxIndex];
@@ -19,11 +19,11 @@ index 75cb94b..742e898 100644
  
              var pe = apap.AttachPoint.ParentElement;
              Vec4d centerPos = new Vec4d((pe.To[0] - pe.From[0]) / 2/16, (pe.To[1] - pe.From[1]) / 2/16, (pe.To[2] - pe.From[2]) / 2/16, 1);
-@@ -357,18 +359,18 @@ namespace Vintagestory.GameContent
+@@ -337,17 +339,18 @@ namespace Vintagestory.GameContent
+             return mvmat.TransformVector(centerPos).XYZ.Add(basePos);
+         }
  
- 
- 
-         public bool IsAPCode(EntitySelection es, string apcode)
+         public virtual bool IsAPCode(EntitySelection es, string apcode)
          {
 -            var ebs = entity.GetBehavior<EntityBehaviorSelectionBoxes>();
 -            if (ebs != null)
@@ -31,12 +31,11 @@ index 75cb94b..742e898 100644
 +            if (selectionBoxArray != null)
              {
                  int seleBox = es?.SelectionBoxIndex - 1 ?? -1;
--                var seleBoxes = ebs.selectionBoxes;
--                if (seleBox > 0 && seleBoxes.Length >= seleBox)
-+                // Stratum: vanilla skipped the first box here and compared the index against the wrong bound.
+-                if (seleBox >= 0 && ebs.selectionBoxes.Length > seleBox)
++                // Stratum: the array can still be null before the shape resolves.
 +                if ((uint)seleBox < (uint)selectionBoxArray.Length)
                  {
--                    string apCode = seleBoxes[seleBox].AttachPoint.Code;
+-                    string apCode = ebs.selectionBoxes[seleBox].AttachPoint.Code;
 +                    string apCode = selectionBoxArray[seleBox].AttachPoint.Code;
                      return apCode == apcode;
                  }

@@ -176,11 +176,11 @@ Stratum versions are `<vs-version>-stratum.<rev>[-<pre>]`:
 
 | Part | Meaning |
 | --- | --- |
-| `vs-version` | The Vintage Story release this build patches (e.g. `1.22.3`). Matches `StratumInfo.BaseGameVersion` and `forks.json`. |
+| `vs-version` | The Vintage Story release this build patches (e.g. `1.22.3`, or a pre-release such as `1.23.0-pre.2`). Matches `StratumInfo.BaseGameVersion` and `forks.json`. Pre-release archives are not in the Anego manifest, so pin them under `vanillaArchives` in `forks.json`. |
 | `rev` | Stratum revision on top of that base. Starts at `1` and increments per public release. Resets to `1` when the base game version changes. |
 | `pre` | Optional prerelease suffix: `rc.1`, `beta.2`, `dev`. Omitted for stable releases. |
 
-Examples: `1.22.3-stratum.1`, `1.22.3-stratum.2-rc.1`, `1.23.0-stratum.1`.
+Examples: `1.22.3-stratum.1`, `1.22.3-stratum.2-rc.1`, `1.23.0-stratum.1`, `1.23.0-pre.2-stratum.1`. A pre-release `vs-version` always publishes as a GitHub prerelease.
 
 Release tags are the version prefixed with `v`: `v1.22.3-stratum.1`. Pushing a `v*` tag triggers `.github/workflows/release.yml`, which derives the version from the tag and passes it to `dotnet publish` as `Version` / `InformationalVersion`. At runtime `StratumInfo.Version` reads the assembly's informational version when present and falls back to the constants in [StratumInfo.cs](sources/VintagestoryLib/Vintagestory/Server/StratumInfo.cs).
 

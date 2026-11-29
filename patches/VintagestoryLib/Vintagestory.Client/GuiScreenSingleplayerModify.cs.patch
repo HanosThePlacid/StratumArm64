@@ -1,9 +1,9 @@
 diff --git a/VintagestoryLib/Vintagestory.Client/GuiScreenSingleplayerModify.cs b/VintagestoryLib/Vintagestory.Client/GuiScreenSingleplayerModify.cs
-index 582a9a2..9a8c4f9 100644
+index a1641cd..4e248cf 100644
 --- a/VintagestoryLib/Vintagestory.Client/GuiScreenSingleplayerModify.cs
 +++ b/VintagestoryLib/Vintagestory.Client/GuiScreenSingleplayerModify.cs
 @@ -71,16 +71,16 @@ public class GuiScreenSingleplayerModify : GuiScreen
- 			worldSeed = savegame.Seed;
+ 			worldSeed = savegame.GetSeedWorldgenForGUI();
  			playstylelangcode = savegame.PlayStyleLangCode;
  			ElementBounds elementBounds = ElementBounds.Fixed(0.0, 0.0, 330.0, 80.0);
  			ElementBounds elementBounds2 = elementBounds.BelowCopy().WithFixedHeight(35.0);
@@ -35,7 +35,7 @@ index 582a9a2..9a8c4f9 100644
  		}
  		else
  		{
-@@ -270,11 +270,11 @@ public class GuiScreenSingleplayerModify : GuiScreen
+@@ -272,11 +272,11 @@ public class GuiScreenSingleplayerModify : GuiScreen
  		string text = ElementComposer.GetTextInput("filename").GetText();
  		if (fileInfo.Name != text)
  		{

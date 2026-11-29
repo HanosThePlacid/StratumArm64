@@ -1,5 +1,5 @@
 diff --git a/VintagestoryLib/Vintagestory.Server/BlockAccessorWorldGen.cs b/VintagestoryLib/Vintagestory.Server/BlockAccessorWorldGen.cs
-index 33c394d..55eb54f 100644
+index 0ef6471..0f8bc4c 100644
 --- a/VintagestoryLib/Vintagestory.Server/BlockAccessorWorldGen.cs
 +++ b/VintagestoryLib/Vintagestory.Server/BlockAccessorWorldGen.cs
 @@ -27,10 +27,12 @@ public class BlockAccessorWorldGen : BlockAccessorBase, IWorldGenBlockAccessor,
@@ -12,7 +12,7 @@ index 33c394d..55eb54f 100644
 +
  	private IServerWorldAccessor worldgenWorldAccessor;
  
- 	public IServerWorldAccessor WorldgenWorldAccessor => worldgenWorldAccessor ?? (worldgenWorldAccessor = new WorldgenWorldAccessor((IServerWorldAccessor)worldAccessor, this));
+ 	public IServerWorldAccessor WorldgenWorldAccessor => worldgenWorldAccessor ?? (worldgenWorldAccessor = new WorldgenWorldAccessor(server, this));
  
  	public BlockAccessorWorldGen(ServerMain server, WorldMap worldmap, ChunkServerThread chunkdbthread)
 @@ -47,42 +49,56 @@ public class BlockAccessorWorldGen : BlockAccessorBase, IWorldGenBlockAccessor,

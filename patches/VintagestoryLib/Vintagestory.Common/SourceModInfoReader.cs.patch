@@ -1,0 +1,124 @@
+diff --git a/VintagestoryLib/Vintagestory.Common/SourceModInfoReader.cs b/VintagestoryLib/Vintagestory.Common/SourceModInfoReader.cs
+index c275065..a46606c 100644
+--- a/VintagestoryLib/Vintagestory.Common/SourceModInfoReader.cs
++++ b/VintagestoryLib/Vintagestory.Common/SourceModInfoReader.cs
+@@ -9,10 +9,11 @@ using Microsoft.CodeAnalysis.CSharp;
+ using Microsoft.CodeAnalysis.CSharp.Syntax;
+ using Vintagestory.API.Common;
+ 
+ namespace Vintagestory.Common;
+ 
++// Stratum: decompiler output fixed so the file compiles (ref casts, Enumerator<T> locals, ambiguous CSharpExtensions).
+ public static class SourceModInfoReader
+ {
+ 	public static ModInfo TryRead(string sourcePath)
+ 	{
+ 		//IL_002b: Unknown result type (might be due to invalid IL or missing references)
+@@ -27,11 +28,11 @@ public static class SourceModInfoReader
+ 		//IL_0164: Unknown result type (might be due to invalid IL or missing references)
+ 		//IL_0187: Unknown result type (might be due to invalid IL or missing references)
+ 		//IL_018c: Unknown result type (might be due to invalid IL or missing references)
+ 		//IL_01ac: Unknown result type (might be due to invalid IL or missing references)
+ 		//IL_01b1: Unknown result type (might be due to invalid IL or missing references)
+-		AttributeSyntax val = ((IEnumerable<AttributeListSyntax>)(object)CSharpExtensions.GetCompilationUnitRoot(CSharpSyntaxTree.ParseText(File.ReadAllText(sourcePath), (CSharpParseOptions)null, "", (Encoding)null, default(CancellationToken)), default(CancellationToken)).AttributeLists).Where(delegate(AttributeListSyntax list)
++		AttributeSyntax val = ((IEnumerable<AttributeListSyntax>)(object)Microsoft.CodeAnalysis.CSharp.CSharpExtensions.GetCompilationUnitRoot(CSharpSyntaxTree.ParseText(File.ReadAllText(sourcePath), (CSharpParseOptions)null, "", (Encoding)null, default(CancellationToken)), default(CancellationToken)).AttributeLists).Where(delegate(AttributeListSyntax list)
+ 		{
+ 			//IL_000d: Unknown result type (might be due to invalid IL or missing references)
+ 			//IL_0012: Unknown result type (might be due to invalid IL or missing references)
+ 			AttributeTargetSpecifierSyntax target = list.Target;
+ 			object obj4;
+@@ -40,11 +41,11 @@ public static class SourceModInfoReader
+ 				obj4 = null;
+ 			}
+ 			else
+ 			{
+ 				SyntaxToken identifier2 = target.Identifier;
+-				obj4 = ((SyntaxToken)(ref identifier2)).ValueText;
++				obj4 = identifier2.ValueText;
+ 			}
+ 			return (string?)obj4 == "assembly";
+ 		}).SelectMany((AttributeListSyntax list) => (IEnumerable<AttributeSyntax>)(object)list.Attributes).FirstOrDefault((System.Func<AttributeSyntax, bool>)IsModInfoAttribute);
+ 		if (val == null)
+ 		{
+@@ -72,11 +73,11 @@ public static class SourceModInfoReader
+ 		{
+ 			Type = EnumModType.Code,
+ 			Name = text,
+ 			ModID = text2
+ 		};
+-		Enumerator<AttributeArgumentSyntax> enumerator = val2.Value.GetEnumerator();
++		var enumerator = val2.Value.GetEnumerator();
+ 		while (enumerator.MoveNext())
+ 		{
+ 			AttributeArgumentSyntax current = enumerator.Current;
+ 			NameEqualsSyntax nameEquals = current.NameEquals;
+ 			object obj3;
+@@ -86,11 +87,11 @@ public static class SourceModInfoReader
+ 				obj3 = null;
+ 			}
+ 			else
+ 			{
+ 				identifier = ((SimpleNameSyntax)nameEquals.Name).Identifier;
+-				obj3 = ((SyntaxToken)(ref identifier)).ValueText;
++				obj3 = identifier.ValueText;
+ 			}
+ 			if (obj3 == null)
+ 			{
+ 				NameColonSyntax nameColon = current.NameColon;
+ 				if (nameColon == null)
+@@ -98,11 +99,11 @@ public static class SourceModInfoReader
+ 					obj3 = null;
+ 				}
+ 				else
+ 				{
+ 					identifier = ((SimpleNameSyntax)nameColon.Name).Identifier;
+-					obj3 = ((SyntaxToken)(ref identifier)).ValueText;
++					obj3 = identifier.ValueText;
+ 				}
+ 			}
+ 			switch ((string)obj3)
+ 			{
+ 			case "Version":
+@@ -182,11 +183,11 @@ public static class SourceModInfoReader
+ 		if (val == null)
+ 		{
+ 			return null;
+ 		}
+ 		SyntaxToken token = val.Token;
+-		return ((SyntaxToken)(ref token)).Value as string;
++		return token.Value as string;
+ 	}
+ 
+ 	private static bool? GetBool(ExpressionSyntax expression)
+ 	{
+ 		//IL_0015: Unknown result type (might be due to invalid IL or missing references)
+@@ -197,14 +198,14 @@ public static class SourceModInfoReader
+ 		if (val == null)
+ 		{
+ 			return null;
+ 		}
+ 		SyntaxToken token = val.Token;
+-		if (((SyntaxToken)(ref token)).Value is bool)
++		if (token.Value is bool)
+ 		{
+ 			token = val.Token;
+-			return (bool)((SyntaxToken)(ref token)).Value;
++			return (bool)token.Value;
+ 		}
+ 		return null;
+ 	}
+ 
+ 	private static string[] GetStringArray(ExpressionSyntax expression)
+@@ -227,11 +228,11 @@ public static class SourceModInfoReader
+ 		if (val == null)
+ 		{
+ 			return null;
+ 		}
+ 		List<string> list = new List<string>();
+-		Enumerator<ExpressionSyntax> enumerator = val.Expressions.GetEnumerator();
++		var enumerator = val.Expressions.GetEnumerator();
+ 		while (enumerator.MoveNext())
+ 		{
+ 			string text = GetString(enumerator.Current);
+ 			if (text == null)
+ 			{

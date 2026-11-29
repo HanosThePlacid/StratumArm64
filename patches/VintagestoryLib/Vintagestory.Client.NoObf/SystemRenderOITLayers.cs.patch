@@ -1,13 +1,13 @@
 diff --git a/VintagestoryLib/Vintagestory.Client.NoObf/SystemRenderOITLayers.cs b/VintagestoryLib/Vintagestory.Client.NoObf/SystemRenderOITLayers.cs
-index 9df8cc5..6fb5ff5 100644
+index 01e8db7..e0acb95 100644
 --- a/VintagestoryLib/Vintagestory.Client.NoObf/SystemRenderOITLayers.cs
 +++ b/VintagestoryLib/Vintagestory.Client.NoObf/SystemRenderOITLayers.cs
-@@ -39,13 +39,11 @@ public class SystemRenderOITLayers : ClientSystem
+@@ -32,13 +32,11 @@ public class SystemRenderOITLayers : ClientSystem
+ 			IShaderProgram programByName = capi.Shader.GetProgramByName("cloudvolumetric");
+ 			programByName.Use();
+ 			programByName.Uniform("liquidDepth", 4);
+ 			programByName.Stop();
  			currentActiveShader?.Use();
- 			if (revealTextureId == 0 || transparentfb.Disposed)
- 			{
- 				rebuild();
- 			}
 -			DrawBuffersEnum[] array = new DrawBuffersEnum[6];
 -			RuntimeHelpers.InitializeArray(array, (RuntimeFieldHandle)/*OpCode not supported: LdMemberToken*/);
 -			DrawBuffersEnum[] array2 = (DrawBuffersEnum[])(object)array;

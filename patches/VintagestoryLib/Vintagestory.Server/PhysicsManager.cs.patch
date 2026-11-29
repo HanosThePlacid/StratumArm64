@@ -1,5 +1,5 @@
 diff --git a/VintagestoryLib/Vintagestory.Server/PhysicsManager.cs b/VintagestoryLib/Vintagestory.Server/PhysicsManager.cs
-index 2c2605d..c9d9088 100644
+index 69621fa..012264b 100644
 --- a/VintagestoryLib/Vintagestory.Server/PhysicsManager.cs
 +++ b/VintagestoryLib/Vintagestory.Server/PhysicsManager.cs
 @@ -1,6 +1,7 @@
@@ -720,10 +720,10 @@ index 2c2605d..c9d9088 100644
 +			if (client.entitiesNowOutOfRange.Count > 0)
 +			{
 +				long stratumSectionStart = stratumRecordSectionTimings ? StratumRuntime.Timings.GetTimestamp() : 0L;
-+				server.SendPacket(client.Id, ServerPackets.GetEntityDespawnPacket(client.entitiesNowOutOfRange));
++				server.SendPacket(client, ServerPackets.GetEntityDespawnPacket(client.entitiesNowOutOfRange));
 +				if (stratumRecordSectionTimings)
  				{
--					server.SendPacket(client.Id, ServerPackets.GetEntityDespawnPacket(client.entitiesNowOutOfRange));
+-					server.SendPacket(client, ServerPackets.GetEntityDespawnPacket(client.entitiesNowOutOfRange));
 -					client.entitiesNowOutOfRange.Clear();
 +					stratumDespawnTicks += StratumRuntime.Timings.GetTimestamp() - stratumSectionStart;
  				}
@@ -1273,7 +1273,7 @@ index 2c2605d..c9d9088 100644
  			EntityPos pos = entity.Pos;
  			long entityId = entity.EntityId;
  			bool flag = false;
--			for (int j = 0; j < array.Length && j < count; j += 3)
+-			for (int j = 0; j < array.Length && j < count * 3; j += 3)
 +			for (int j = 0, clientIndex = 0; j < positionCount; j += 3, clientIndex++)
  			{
  				if (pos.InRangeOf(array[j], array[j + 1], array[j + 2], num))
@@ -1320,8 +1320,8 @@ index 2c2605d..c9d9088 100644
 +					}
 +
  					client.TrackedEntities.Add(entity.EntityId);
- 					server.SendPacket(client.Id, entitySpawnPacket);
- 					server.SendPacket(client.Id, packet);
+ 					server.SendPacket(client, entitySpawnPacket);
+ 					server.SendPacket(client, packet);
  				}
  			}
 @@ -1026,16 +1779,29 @@ public class PhysicsManager : LoadBalancedTask
@@ -1495,7 +1495,7 @@ index 2c2605d..c9d9088 100644
  					}
 +					// Stratum: motion stays on every step. The stride above only banks the
 +					// threadsafe behaviors. Off-stride frames still integrate physics.
- 					if (!((physicsTickable2 as PhysicsBehaviorBase)?.mountableSupplier?.Controller is EntityPlayer { Alive: not false }))
+ 					if (entity.IsControlledByServer((physicsTickable2 as PhysicsBehaviorBase)?.mountableSupplier))
  					{
  						physicsTickable2.OnPhysicsTick(dt);
  						if (frameProfilerUtil == null)

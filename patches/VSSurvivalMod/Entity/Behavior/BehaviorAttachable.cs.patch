@@ -1,8 +1,8 @@
 diff --git a/VSSurvivalMod/Entity/Behavior/BehaviorAttachable.cs b/VSSurvivalMod/Entity/Behavior/BehaviorAttachable.cs
-index ca7d5e3..ac945bd 100644
+index 4c004e7..9ecb34b 100644
 --- a/VSSurvivalMod/Entity/Behavior/BehaviorAttachable.cs
 +++ b/VSSurvivalMod/Entity/Behavior/BehaviorAttachable.cs
-@@ -374,10 +374,11 @@ namespace Vintagestory.GameContent
+@@ -376,10 +376,11 @@ namespace Vintagestory.GameContent
          }
  
          private bool TryRemoveAttachment(EntityAgent byEntity, int selectionBoxIndex)
@@ -14,19 +14,7 @@ index ca7d5e3..ac945bd 100644
              if (slot.Empty) return false;
  
              // Don't allow removal of seats where somebody sits on
-@@ -432,10 +433,11 @@ namespace Vintagestory.GameContent
-         {
-             var iatta = IAttachableToEntity.FromCollectible(itemslot.Itemstack.Collectible);
-             if (iatta == null || !iatta.IsAttachable(entity, itemslot.Itemstack)) return false;
- 
-             int slotIndex = GetSlotIndexFromSelectionBoxIndex(selectionBoxIndex);
-+            if (slotIndex < 0) return false; // Stratum: no attachment point behind that box
-             ItemSlot targetSlot = inv[slotIndex];
-             string code = iatta.GetCategoryCode(itemslot.Itemstack);
-             WearableSlotConfig slotConfig = wearableSlots[slotIndex];
- 
-             var ebhs = entity.GetBehavior<EntityBehaviorSeatable>();
-@@ -534,15 +536,15 @@ namespace Vintagestory.GameContent
+@@ -535,15 +536,15 @@ namespace Vintagestory.GameContent
  
          public int GetSlotIndexFromSelectionBoxIndex(int boxIndex)
          {
@@ -46,18 +34,3 @@ index ca7d5e3..ac945bd 100644
          }
  
          public ItemSlot GetSlotConfigFromAPName(string apCode)
-@@ -590,11 +592,13 @@ namespace Vintagestory.GameContent
- 
-         public override WorldInteraction[] GetInteractionHelp(IClientWorldAccessor world, EntitySelection es, IClientPlayer player, ref EnumHandling handled)
-         {
-             if (es.SelectionBoxIndex > 0)
-             {
--                return AttachableInteractionHelp.GetOrCreateInteractionHelp(world.Api, this, wearableSlots, es.SelectionBoxIndex - 1, GetSlotFromSelectionBoxIndex(es.SelectionBoxIndex - 1));
-+                ItemSlot slot = GetSlotFromSelectionBoxIndex(es.SelectionBoxIndex - 1);
-+                if (slot == null) return base.GetInteractionHelp(world, es, player, ref handled); // Stratum: nothing to describe yet
-+                return AttachableInteractionHelp.GetOrCreateInteractionHelp(world.Api, this, wearableSlots, es.SelectionBoxIndex - 1, slot);
-             }
- 
-             return base.GetInteractionHelp(world, es, player, ref handled);
-         }
- 

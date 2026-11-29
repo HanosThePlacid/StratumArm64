@@ -1,8 +1,8 @@
 diff --git a/VSEssentials/Systems/WorldGen/Standard/Datastructures/BlockSchematicStructure.cs b/VSEssentials/Systems/WorldGen/Standard/Datastructures/BlockSchematicStructure.cs
-index 7573f32..7b9e3e9 100644
+index 92bab2f..740f136 100644
 --- a/VSEssentials/Systems/WorldGen/Standard/Datastructures/BlockSchematicStructure.cs
 +++ b/VSEssentials/Systems/WorldGen/Standard/Datastructures/BlockSchematicStructure.cs
-@@ -14,10 +14,17 @@ namespace Vintagestory.ServerMods
+@@ -15,10 +15,17 @@ namespace Vintagestory.ServerMods
  {
      public class BlockSchematicStructure : BlockSchematic
      {
@@ -20,17 +20,17 @@ index 7573f32..7b9e3e9 100644
          public Block[,,] blocksByPos;
          public Dictionary<int, Block> FluidBlocksByPos;
          public BlockLayerConfig blockLayerConfig;
-@@ -125,11 +132,16 @@ namespace Vintagestory.ServerMods
-             IMapChunk mapchunk = blockAccessor.GetMapChunkAtBlockPos(curPos);
+@@ -115,11 +122,16 @@ namespace Vintagestory.ServerMods
+             IMapChunk mapchunk = data.BlockAccessor.GetMapChunkAtBlockPos(curPos);
              int centerrockblockid = mapchunk.TopRockIdMap[(curPos.Z % chunksize) * chunksize + curPos.X % chunksize];
  
-             IWorldAccessor worldgenWorldAccessor = blockAccessor is IWorldGenBlockAccessor wgba ? wgba.WorldgenWorldAccessor : worldForCollectibleResolve;
+             IWorldAccessor worldgenWorldAccessor = data.BlockAccessor is IWorldGenBlockAccessor wgba ? wgba.WorldgenWorldAccessor : data.World;
  
--            resolveReplaceRemapsForBlockEntities(blockAccessor, worldForCollectibleResolve, replaceBlocks, centerrockblockid);
+-            resolveReplaceRemapsForBlockEntities(data.BlockAccessor, data.World, data.ResolvedRockTypeRemaps, centerrockblockid);
 +            Dictionary<int, AssetLocation> blockCodesForRemap;
 +            lock (stratumRemapLock)
 +            {
-+                resolveReplaceRemapsForBlockEntities(blockAccessor, worldForCollectibleResolve, replaceBlocks, centerrockblockid);
++                resolveReplaceRemapsForBlockEntities(data.BlockAccessor, data.World, data.ResolvedRockTypeRemaps, centerrockblockid);
 +                blockCodesForRemap = BlockCodesTmpForRemap;
 +            }
  
@@ -38,20 +38,20 @@ index 7573f32..7b9e3e9 100644
  
              for (int x = 0; x < SizeX; x++)
              {
-@@ -306,11 +318,11 @@ namespace Vintagestory.ServerMods
+@@ -297,11 +309,11 @@ namespace Vintagestory.ServerMods
                      }
                  }
              }
  
-             PlaceDecors(blockAccessor, startPos);
--            PlaceEntitiesAndBlockEntities(blockAccessor, worldForCollectibleResolve, startPos, BlockCodesTmpForRemap, ItemCodes, replaceBlockEntities, replaceBlocks, centerrockblockid, layerBlockForBlockEntities, replaceMetaBlocks);
-+            PlaceEntitiesAndBlockEntities(blockAccessor, worldForCollectibleResolve, startPos, blockCodesForRemap, ItemCodes, replaceBlockEntities, replaceBlocks, centerrockblockid, layerBlockForBlockEntities, replaceMetaBlocks);
+             PlaceDecors(data);
+-            data.BlockCodes= BlockCodesTmpForRemap;
++            data.BlockCodes= blockCodesForRemap;
+             data.ItemCodes = ItemCodes;
+             data.LayerBlockForBlockEntities = layerBlockForBlockEntities;
+             data.CenterRockBlockId = centerrockblockid;
+             PlaceEntitiesAndBlockEntities(data);
  
-             return placed;
-         }
- 
-         private void resolveReplaceRemapsForBlockEntities(IBlockAccessor blockAccessor, IWorldAccessor worldForCollectibleResolve, Dictionary<int, Dictionary<int, int>> replaceBlocks, int centerrockblockid)
-@@ -319,25 +331,30 @@ namespace Vintagestory.ServerMods
+@@ -314,25 +326,30 @@ namespace Vintagestory.ServerMods
              {
                  BlockCodesTmpForRemap = BlockCodes;
                  return;
@@ -84,39 +84,39 @@ index 7573f32..7b9e3e9 100644
  
  
  
-@@ -358,11 +375,16 @@ namespace Vintagestory.ServerMods
+@@ -349,11 +366,16 @@ namespace Vintagestory.ServerMods
  
              const int chunksize = GlobalConstants.ChunkSize;
-             curPos.Set(SizeX / 2 + startPos.X, startPos.Y, SizeZ / 2 + startPos.Z);
-             IMapChunk mapchunk = blockAccessor.GetMapChunkAtBlockPos(curPos);
-             int centerrockblockid = rockBlockId ?? mapchunk.TopRockIdMap[(curPos.Z % chunksize) * chunksize + curPos.X % chunksize];
--            resolveReplaceRemapsForBlockEntities(blockAccessor, worldForCollectibleResolve, replaceBlocks, centerrockblockid);
+             curPos.Set(SizeX / 2 + data.StartPos.X, data.StartPos.Y, SizeZ / 2 + data.StartPos.Z);
+             IMapChunk mapchunk = data.BlockAccessor.GetMapChunkAtBlockPos(curPos);
+             int centerrockblockid = data.RockBlock?.Id ?? mapchunk.TopRockIdMap[(curPos.Z % chunksize) * chunksize + curPos.X % chunksize];
+-            resolveReplaceRemapsForBlockEntities(data.BlockAccessor, data.World, data.ResolvedRockTypeRemaps, centerrockblockid);
 +            Dictionary<int, AssetLocation> blockCodesForRemap;
 +            lock (stratumRemapLock)
 +            {
-+                resolveReplaceRemapsForBlockEntities(blockAccessor, worldForCollectibleResolve, replaceBlocks, centerrockblockid);
++                resolveReplaceRemapsForBlockEntities(data.BlockAccessor, data.World, data.ResolvedRockTypeRemaps, centerrockblockid);
 +                blockCodesForRemap = BlockCodesTmpForRemap;
 +            }
- 
  
              PlaceBlockDelegate handler = null;
              switch (ReplaceMode)
              {
-@@ -426,11 +448,11 @@ namespace Vintagestory.ServerMods
+                 case EnumReplaceMode.ReplaceAll:
+@@ -416,11 +438,11 @@ namespace Vintagestory.ServerMods
              }
  
-             if (!(blockAccessor is IBlockAccessorRevertable))
+             if (!(data.BlockAccessor is IBlockAccessorRevertable))
              {
-                 PlaceDecors(blockAccessor, startPos);
--                PlaceEntitiesAndBlockEntities(blockAccessor, worldForCollectibleResolve, startPos, BlockCodesTmpForRemap, ItemCodes, false, null, centerrockblockid, null, GlobalConfig.ReplaceMetaBlocks);
-+                PlaceEntitiesAndBlockEntities(blockAccessor, worldForCollectibleResolve, startPos, blockCodesForRemap, ItemCodes, false, null, centerrockblockid, null, GlobalConfig.ReplaceMetaBlocks);
+                 PlaceDecors(data);
+-                data.BlockCodes = BlockCodesTmpForRemap;
++                data.BlockCodes = blockCodesForRemap;
+                 data.ItemCodes = ItemCodes;
+                 data.CenterRockBlockId = centerrockblockid;
+                 data.ReplaceMeta = GlobalConfig.ReplaceMetaBlocks;
+                 PlaceEntitiesAndBlockEntities(data);
              }
- 
-             return placed;
-         }
- 
-@@ -512,29 +534,52 @@ namespace Vintagestory.ServerMods
-             cloned.OriginalPos = OriginalPos;
+@@ -504,29 +526,52 @@ namespace Vintagestory.ServerMods
+             cloned.ModData = ModData.ToDictionary(s => s.Key, s => new Dictionary<string, byte[]>(s.Value));
  
              return cloned;
          }

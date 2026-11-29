@@ -1,8 +1,8 @@
 diff --git a/VintagestoryApi/Math/CollisionTester.cs b/VintagestoryApi/Math/CollisionTester.cs
-index b06b0dc..317d33e 100644
+index b5cfce0..09564d0 100644
 --- a/VintagestoryApi/Math/CollisionTester.cs
 +++ b/VintagestoryApi/Math/CollisionTester.cs
-@@ -46,10 +46,28 @@ namespace Vintagestory.API.MathTools
+@@ -105,10 +105,38 @@ namespace Vintagestory.API.MathTools
          /// <param name="newPosition"></param>
          /// <param name="stepHeight"></param>
          /// <param name="yExtra">Default 1 for the extra high collision boxes of fences</param>
@@ -12,22 +12,32 @@ index b06b0dc..317d33e 100644
 +            // Zero motion means pushOutY/X/Z all return 0 and newPosition equals entityPos.
 +            // Skip the block accessor scan and collision loops for idle creatures.
 +            // Players excluded (client movement validation). Items excluded (ground contact rendering).
++            // 1.23 registered colliders can carry or push a resting entity, so only skip when none are near.
 +            if (entity is not EntityPlayer && entity is not EntityItem)
 +            {
 +                Vec3d motion = entityPos.Motion;
 +                if (motion.X == 0 && motion.Y == 0 && motion.Z == 0
 +                    && !entity.FeetInLiquid && !entity.Swimming && !entity.InLava && !entity.IsOnFire)
 +                {
-+                    entity.CollidedVertically = false;
-+                    entity.CollidedHorizontally = false;
-+                    newPosition.Set(entityPos.X, entityPos.Y, entityPos.Z);
-+                    return;
++                    colliderQueryBounds.SetAndTranslate(entity.CollisionBox, entityPos.X, entityPos.Y, entityPos.Z).GrowBy(1, 1, 1);
++                    entity.World.CollisionScene.GetColliders(colliderQueryBounds, entityPos.Dimension, colliders, new CollisionQueryFilter(CollisionLayer.Entity, excludedOwnerEntityId: entity.EntityId));
++                    bool stratumNoColliders = colliders.Count == 0;
++                    colliders.Clear();
++                    if (stratumNoColliders)
++                    {
++                        SupportingCollider = null;
++                        SlidingOnSteepCollider = false;
++                        horizontalColliderPlaneCount = 0;
++                        entity.CollidedVertically = false;
++                        entity.CollidedHorizontally = false;
++                        newPosition.Set(entityPos.X, entityPos.Y, entityPos.Z);
++                        return;
++                    }
 +                }
 +            }
 +            // Stratum end
-+
-             minPos.SetDimension(entityPos.Dimension);
- 
-             var worldAccessor = entity.World;
-             Vec3d pos = this.pos;           // Local copy for efficiency
-             Cuboidd entityBox = this.entityBox; // Local copy for efficiency
+             applyTerrainCollision(
+                 entity,
+                 entityPos,
+                 entityPos.Motion.X * dtFactor,
+                 entityPos.Motion.Y * dtFactor,

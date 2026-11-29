@@ -1,30 +1,151 @@
 diff --git a/VSSurvivalMod/Systems/WorldGen/Standard/ChunkGen/6.GenStructures/GenDungeons.cs b/VSSurvivalMod/Systems/WorldGen/Standard/ChunkGen/6.GenStructures/GenDungeons.cs
-index dfdae53..7ddb048 100644
+index 8abc5f8..7f644fb 100644
 --- a/VSSurvivalMod/Systems/WorldGen/Standard/ChunkGen/6.GenStructures/GenDungeons.cs
 +++ b/VSSurvivalMod/Systems/WorldGen/Standard/ChunkGen/6.GenStructures/GenDungeons.cs
-@@ -50,10 +50,12 @@ namespace Vintagestory.ServerMods
-         private ModSystemTiledDungeons tiledDungeonsSys = null!;
-         private IWorldGenBlockAccessor worldgenBlockAccessor = null!;
-         private ICoreServerAPI sapi = null!;
-         private LCGRandom rand = null!;
+@@ -50,10 +50,13 @@ namespace Vintagestory.ServerMods
+     public class DungeonProvider : IStructureProvider
+     {
+         public List<DungeonLocation> Dungeons = new List<DungeonLocation>();
+         public Dictionary<string, Dictionary<int,int>> DungeonSkipGenerationFlags = new ();
+         public Dictionary<long, List<DungeonPlaceTask>> dungeonPlaceTasksByRegion = new Dictionary<long, List<DungeonPlaceTask>>();
++        // Stratum: worldgen threads run TerrainFeatures concurrently. Every read and write of
++        // Dungeons, dungeonPlaceTasksByRegion and the task lists inside it takes this lock.
++        internal readonly object StratumStateLock = new object();
  
-+        // Stratum: protect persistent dungeon tasks and locations while TerrainFeatures runs concurrently.
-+        private readonly object stratumDungeonStateLock = new object();
-         private Dictionary<long, List<DungeonPlaceTask>> dungeonPlaceTasksByRegion = new Dictionary<long, List<DungeonPlaceTask>>();
- 
-         private int regionSize;
-         private BlockPos spawnPos = null!;
-         private GenStoryStructures storyStructSys = null!;
-@@ -118,42 +120,54 @@ namespace Vintagestory.ServerMods
-             try
+         private int regionSize, mapSizeX;
+         public void Init(TiledDungeonConfig tcfg, ICoreServerAPI sapi)
+         {
+             regionSize = sapi.World.BlockAccessor.RegionSize;
+@@ -71,44 +74,50 @@ namespace Vintagestory.ServerMods
+         public void LoadFromSavegame(ISaveGame saveGame)
+         {
+             var dungeons = saveGame.GetData<List<DungeonLocation>>("dungeonLocations");
+             if (dungeons != null)
              {
-                 var tasks = region.GetModdata<List<DungeonPlaceTask>>("dungeonPlaceTasks");
-                 if (tasks != null)
+-                Dungeons.AddRange(dungeons);
++                lock (StratumStateLock)
++                {
++                    Dungeons.AddRange(dungeons);
++                }
+             }
+         }
+ 
+         public long MapRegionIndex2D(int regionX, int regionZ)
+         {
+             return ((long)regionZ) * (mapSizeX / regionSize) + regionX;
+         }
+ 
+         public IStructureLocation? GetBlockingStructureAt(int x, int z, int category)
+         {
+-            var regionIndex = MapRegionIndex2D(x/regionSize, z/regionSize);
+-            if (!dungeonPlaceTasksByRegion.TryGetValue(regionIndex, out var list))
++            lock (StratumStateLock)
+             {
+-                return null;
+-            }
+-            foreach (var loc in list)
+-            {
+-                if (DungeonSkipGenerationFlags.TryGetValue(loc.Code, out var flags))
++                var regionIndex = MapRegionIndex2D(x/regionSize, z/regionSize);
++                if (!dungeonPlaceTasksByRegion.TryGetValue(regionIndex, out var list))
++                {
++                    return null;
++                }
++                foreach (var loc in list)
                  {
--                    dungeonPlaceTasksByRegion[MapRegionIndex2D(mapCoord.X, mapCoord.Y)] = tasks;
-+                    lock (stratumDungeonStateLock)
+-                    if(!flags.TryGetValue(category, out var checkRadius)) continue;
++                    if (DungeonSkipGenerationFlags.TryGetValue(loc.Code, out var flags))
 +                    {
-+                        dungeonPlaceTasksByRegion[MapRegionIndex2D(mapCoord.X, mapCoord.Y)] = tasks;
++                        if(!flags.TryGetValue(category, out var checkRadius)) continue;
+ 
+-                    if (checkRadius == 0 && loc.Location.Contains(x, z)) return loc;
++                        if (checkRadius == 0 && loc.Location.Contains(x, z)) return loc;
+ 
+-                    var distSq = loc.DungeonBoundaries.FastCenter.HorDistanceSqTo(x, z);
++                        var distSq = loc.DungeonBoundaries.FastCenter.HorDistanceSqTo(x, z);
+ 
+-                    if (checkRadius > 0 && distSq < checkRadius * checkRadius)
+-                    {
+-                        return loc;
++                        if (checkRadius > 0 && distSq < checkRadius * checkRadius)
++                        {
++                            return loc;
++                        }
+                     }
+                 }
+-            }
+ 
+-            return null;
++                return null;
++            }
+         }
+ 
+         public bool PreventPlacementAt(int x, int z, int category)
+         {
+             return GetBlockingStructureAt(x, z, category) != null;
+@@ -180,11 +189,14 @@ namespace Vintagestory.ServerMods
+ 
+             if (wml == null) return TextCommandResult.Error("Could not find waypoint map layer");
+ 
+             var ownWaypoints = wml.Waypoints.Where(w => w.OwningPlayerUid == player.PlayerUID).ToList();
+             var count = 0;
+-            foreach (var dungeon in DungeonProvider.Dungeons)
++            // Stratum: commands run on the main thread while worldgen threads add dungeons.
++            List<DungeonLocation> stratumDungeons;
++            lock (DungeonProvider.StratumStateLock) stratumDungeons = DungeonProvider.Dungeons.ToList();
++            foreach (var dungeon in stratumDungeons)
+             {
+                 var w = ownWaypoints.FirstOrDefault(w =>
+                     w.OwningPlayerUid == player.PlayerUID &&
+                     w.Position.Equals(dungeon.Position.ToVec3d()));
+                 if (w != null)
+@@ -206,11 +218,14 @@ namespace Vintagestory.ServerMods
+             var wml = sapi.ModLoader.GetModSystem<WorldMapManager>()?.MapLayers.FirstOrDefault(ml => ml is WaypointMapLayer) as WaypointMapLayer;
+ 
+             if (wml == null) return TextCommandResult.Error("Could not find waypoint map layer");
+             var ownWaypoints = wml.Waypoints.Where(w => w.OwningPlayerUid == player.PlayerUID).ToList();
+ 
+-            foreach (var dungeon in DungeonProvider.Dungeons)
++            // Stratum: commands run on the main thread while worldgen threads add dungeons.
++            List<DungeonLocation> stratumDungeons;
++            lock (DungeonProvider.StratumStateLock) stratumDungeons = DungeonProvider.Dungeons.ToList();
++            foreach (var dungeon in stratumDungeons)
+             {
+                 if (!ownWaypoints.Any(w =>
+                         w.OwningPlayerUid == player.PlayerUID &&
+                         w.Position.Equals(dungeon.Position.ToVec3d())))
+                 {
+@@ -254,14 +269,17 @@ namespace Vintagestory.ServerMods
+             regionSize = sapi.World.BlockAccessor.RegionSize;
+         }
+ 
+         private void Event_GameWorldSave()
+         {
+-            if (DungeonsDirty)
++            lock (DungeonProvider.StratumStateLock)
+             {
+-                sapi.WorldManager.SaveGame.StoreData("dungeonLocations", SerializerUtil.Serialize(DungeonProvider.Dungeons));
+-                DungeonsDirty = false;
++                if (DungeonsDirty)
++                {
++                    sapi.WorldManager.SaveGame.StoreData("dungeonLocations", SerializerUtil.Serialize(DungeonProvider.Dungeons));
++                    DungeonsDirty = false;
++                }
+             }
+         }
+ 
+         private void Event_SaveGameLoaded()
+         {
+@@ -282,100 +300,110 @@ namespace Vintagestory.ServerMods
+                             var reader = new BinarySpanReader(placeTask.AttributesBytes);
+                             placeTask.Attributes = new TreeAttribute();
+                             placeTask.Attributes.FromBytes(ref reader);
+                         }
+                     }
+-                    DungeonProvider.dungeonPlaceTasksByRegion[MapRegionIndex2D(mapCoord.X, mapCoord.Y)] = tasks;
++                    lock (DungeonProvider.StratumStateLock)
++                    {
++                        DungeonProvider.dungeonPlaceTasksByRegion[MapRegionIndex2D(mapCoord.X, mapCoord.Y)] = tasks;
 +                    }
                  }
              }
@@ -34,108 +155,103 @@ index dfdae53..7ddb048 100644
              }
          }
  
-         private void Event_GameWorldSave()
-         {
--            if (DungeonsDirty)
-+            lock (stratumDungeonStateLock)
-             {
--                sapi.WorldManager.SaveGame.StoreData("dungeonLocations", SerializerUtil.Serialize(Dungeons));
--                DungeonsDirty = false;
-+                if (DungeonsDirty)
-+                {
-+                    sapi.WorldManager.SaveGame.StoreData("dungeonLocations", SerializerUtil.Serialize(Dungeons));
-+                    DungeonsDirty = false;
-+                }
-             }
-         }
- 
-         private void Event_SaveGameLoaded()
-         {
-             var strucs = sapi.WorldManager.SaveGame.GetData<List<DungeonLocation>>("dungeonLocations");
-             if (strucs != null)
-             {
--                Dungeons.AddRange(strucs);
-+                lock (stratumDungeonStateLock)
-+                {
-+                    Dungeons.AddRange(strucs);
-+                }
-             }
-         }
- 
          private void Event_MapRegionUnloaded(Vec2i mapCoord, IMapRegion region)
          {
--            if (dungeonPlaceTasksByRegion.TryGetValue(MapRegionIndex2D(mapCoord.X, mapCoord.Y), out var list) && list.Any(d => d.IsDirty))
-+            lock (stratumDungeonStateLock)
+-            if (DungeonProvider.dungeonPlaceTasksByRegion.TryGetValue(MapRegionIndex2D(mapCoord.X, mapCoord.Y), out var list) && list.Any(d => d.IsDirty))
++            lock (DungeonProvider.StratumStateLock)
              {
--                region.SetModdata("dungeonPlaceTasks", list);
-+                if (dungeonPlaceTasksByRegion.TryGetValue(MapRegionIndex2D(mapCoord.X, mapCoord.Y), out var list) && list.Any(d => d.IsDirty))
-+                {
+-                var ms = new FastMemoryStream();
+-                var writer = new BinaryWriter(ms);
+-                foreach (var placeTask in list.Where(placeTask => placeTask.IsDirty))
++                if (DungeonProvider.dungeonPlaceTasksByRegion.TryGetValue(MapRegionIndex2D(mapCoord.X, mapCoord.Y), out var list) && list.Any(d => d.IsDirty))
+                 {
+-                    ms.Reset();
+-                    if (placeTask.Attributes?.Count > 0)
++                    var ms = new FastMemoryStream();
++                    var writer = new BinaryWriter(ms);
++                    foreach (var placeTask in list.Where(placeTask => placeTask.IsDirty))
+                     {
+-                        placeTask.Attributes.ToBytes(writer);
+-                        placeTask.AttributesBytes = ms.ToArray();
++                        ms.Reset();
++                        if (placeTask.Attributes?.Count > 0)
++                        {
++                            placeTask.Attributes.ToBytes(writer);
++                            placeTask.AttributesBytes = ms.ToArray();
++                        }
+                     }
 +                    region.SetModdata("dungeonPlaceTasks", list);
-+                }
+                 }
+-                region.SetModdata("dungeonPlaceTasks", list);
              }
          }
  
          private void onMapRegionGen(IMapRegion mapRegion, int regionX, int regionZ, ITreeAttribute? chunkGenParams = null)
          {
-@@ -161,63 +175,67 @@ namespace Vintagestory.ServerMods
-             var mapRand = new LCGRandom(sapi.WorldManager.Seed ^ 8991827198);
+             int size = sapi.WorldManager.RegionSize;
+             var mapRand = new LCGRandom(sapi.WorldManager.SeedWorldgen ^ 8991827198);
              mapRand.InitPositionSeed(regionX * size, regionZ * size);
  
-             long mapRegionIndex = MapRegionIndex2D(regionX, regionZ);
- 
--            if (dungeonPlaceTasksByRegion.ContainsKey(mapRegionIndex))
+-            long mapRegionIndex = MapRegionIndex2D(regionX, regionZ);
+-            if (DungeonProvider.dungeonPlaceTasksByRegion.ContainsKey(mapRegionIndex))
 +            // Stratum: region generation replaces shared dungeon state as one operation.
-+            lock (stratumDungeonStateLock)
++            lock (DungeonProvider.StratumStateLock)
              {
--                Dungeons.RemoveAll(d => d.Position.X / regionSize == regionX && d.Position.Z / regionSize == regionZ);
+-                DungeonProvider.Dungeons.RemoveAll(d => d.Position.X / regionSize == regionX && d.Position.Z / regionSize == regionZ);
 -            }
--
--            dungeonPlaceTasksByRegion[mapRegionIndex] = new List<DungeonPlaceTask>();
-+                if (dungeonPlaceTasksByRegion.ContainsKey(mapRegionIndex))
++                long mapRegionIndex = MapRegionIndex2D(regionX, regionZ);
++                if (DungeonProvider.dungeonPlaceTasksByRegion.ContainsKey(mapRegionIndex))
 +                {
-+                    Dungeons.RemoveAll(d => d.Position.X / regionSize == regionX && d.Position.Z / regionSize == regionZ);
++                    DungeonProvider.Dungeons.RemoveAll(d => d.Position.X / regionSize == regionX && d.Position.Z / regionSize == regionZ);
 +                }
  
--            var dungeons = tiledDungeonsSys.Tcfg.Dungeons.Where(d => d.Worldgen).ToList();
-+                dungeonPlaceTasksByRegion[mapRegionIndex] = new List<DungeonPlaceTask>();
+-            DungeonProvider.dungeonPlaceTasksByRegion[mapRegionIndex] = new List<DungeonPlaceTask>();
++                DungeonProvider.dungeonPlaceTasksByRegion[mapRegionIndex] = new List<DungeonPlaceTask>();
+ 
+-            var dungeons = tiledDungeonsSys.Tcfg.MaybeDungeons.Where(d => d.Worldgen).ToList();
++                var dungeons = tiledDungeonsSys.Tcfg.MaybeDungeons.Where(d => d.Worldgen).ToList();
  
 -            var dungeIndices = new int[dungeons.Count];
 -            for (int l = 0; l < dungeIndices.Length; l++) dungeIndices[l] = l;
-+                var dungeons = tiledDungeonsSys.Tcfg.Dungeons.Where(d => d.Worldgen).ToList();
++                var dungeIndices = new int[dungeons.Count];
++                for (int l = 0; l < dungeIndices.Length; l++) dungeIndices[l] = l;
  
 -            var seaLevel = sapi.World.SeaLevel;
 -            for (int i = 0; i < 12; i++)
 -            {
 -                int posx = regionX * size + mapRand.NextInt(size);
 -                int posz = regionZ * size + mapRand.NextInt(size);
-+                var dungeIndices = new int[dungeons.Count];
-+                for (int l = 0; l < dungeIndices.Length; l++) dungeIndices[l] = l;
- 
--                if(!SatisfiesMinDistance(posx, seaLevel, posz)) continue;
 +                var seaLevel = sapi.World.SeaLevel;
 +                for (int i = 0; i < 12; i++)
 +                {
 +                    int posx = regionX * size + mapRand.NextInt(size);
 +                    int posz = regionZ * size + mapRand.NextInt(size);
  
--                if(storyStructSys.Structures.values.Values.Any(storyLoc =>
--                       storyLoc.CenterPos.HorDistanceSqTo(posx, posz) < tiledDungeonsSys.Tcfg.StoryStructMinDistanceSq)) continue;
+-                if(!SatisfiesMinDistance(posx, seaLevel, posz)) continue;
 +                    if(!SatisfiesMinDistance(posx, seaLevel, posz)) continue;
  
--                var dungeon = pickDungeon(dungeIndices, mapRand, dungeons);
+-                if(storyStructSys.Structures.values.Values.Any(storyLoc =>
+-                       storyLoc.CenterPos.HorDistanceSqTo(posx, posz) < tiledDungeonsSys.Tcfg.StoryStructMinDistanceSq)) continue;
 +                    if(storyStructSys.Structures.values.Values.Any(storyLoc =>
 +                           storyLoc.CenterPos.HorDistanceSqTo(posx, posz) < tiledDungeonsSys.Tcfg.StoryStructMinDistanceSq)) continue;
  
--                if (spawnPos.HorDistanceSqTo(posx, posz) < dungeon.MinSpawnDistance * dungeon.MinSpawnDistance) continue;
+-                var dungeon = pickDungeon(dungeIndices, mapRand, dungeons);
 +                    var dungeon = pickDungeon(dungeIndices, mapRand, dungeons);
  
--                if (IsInOcean(mapRegion, posx, posz)) continue;
+-                if (spawnPos.HorDistanceSqTo(posx, posz) < dungeon.MinSpawnDistance * dungeon.MinSpawnDistance) continue;
 +                    if (spawnPos.HorDistanceSqTo(posx, posz) < dungeon.MinSpawnDistance * dungeon.MinSpawnDistance) continue;
  
--                if (!HasSuitableLandforms(dungeon, mapRegion, posx, posz)) continue;
+-                if (IsInOcean(mapRegion, posx, posz)) continue;
 +                    if (IsInOcean(mapRegion, posx, posz)) continue;
  
+-                // Make sure init() is called
+-                if (!tiledDungeonsSys.Tcfg.TryGetDungeon(dungeon.Code, out dungeon)) continue;
++                    // Make sure init() is called
++                    if (!tiledDungeonsSys.Tcfg.TryGetDungeon(dungeon.Code, out dungeon)) continue;
+ 
+-                if (!HasSuitableLandforms(dungeon, mapRegion, posx, posz)) continue;
 +                    if (!HasSuitableLandforms(dungeon, mapRegion, posx, posz)) continue;
+ 
  
 -                int posy = seaLevel-dungeon.MaxDepth + mapRand.NextInt(dungeon.MaxDepth-dungeon.MinDepth);
 -                var dungeonStartPos = new BlockPos(posx, posy, posz);
@@ -143,17 +259,16 @@ index dfdae53..7ddb048 100644
 -                for (int j = 0; j < 5; j++)
 -                {
 -                    var placeTask = tiledDungeonsSys.TryPregenerateTiledDungeon(mapRand, dungeon, mapRegion.GeneratedStructures, dungeonStartPos, dungeon.MinTiles, dungeon.MaxTiles);
- 
+-
 -                    if (placeTask != null)
 +                    int posy = seaLevel-dungeon.MaxDepth + mapRand.NextInt(dungeon.MaxDepth-dungeon.MinDepth);
 +                    var dungeonStartPos = new BlockPos(posx, posy, posz);
 +                    var didGen = false;
 +                    for (int j = 0; j < 5; j++)
                      {
--                        sapi.Logger.Debug($"Dungeon {dungeon.Code} @: /tp ={posx} {posy} ={posz}");
 -                        placeTask.IsDirty = true;
--                        dungeonPlaceTasksByRegion[mapRegionIndex].Add(placeTask);
--                        Dungeons.Add(new DungeonLocation(dungeonStartPos, placeTask.Code, placeTask.DungeonBoundaries));
+-                        DungeonProvider.dungeonPlaceTasksByRegion[mapRegionIndex].Add(placeTask);
+-                        DungeonProvider.Dungeons.Add(new DungeonLocation(dungeonStartPos, placeTask.Code, placeTask.DungeonBoundaries));
 -                        DungeonsDirty = true;
 -                        mapRegion.AddGeneratedStructures(placeTask.GeneratedStructures);
 -                        didGen = true;
@@ -162,10 +277,9 @@ index dfdae53..7ddb048 100644
 +
 +                        if (placeTask != null)
 +                        {
-+                            sapi.Logger.Debug($"Dungeon {dungeon.Code} @: /tp ={posx} {posy} ={posz}");
 +                            placeTask.IsDirty = true;
-+                            dungeonPlaceTasksByRegion[mapRegionIndex].Add(placeTask);
-+                            Dungeons.Add(new DungeonLocation(dungeonStartPos, placeTask.Code, placeTask.DungeonBoundaries));
++                            DungeonProvider.dungeonPlaceTasksByRegion[mapRegionIndex].Add(placeTask);
++                            DungeonProvider.Dungeons.Add(new DungeonLocation(dungeonStartPos, placeTask.Code, placeTask.DungeonBoundaries));
 +                            DungeonsDirty = true;
 +                            mapRegion.AddGeneratedStructures(placeTask.GeneratedStructures);
 +                            didGen = true;
@@ -182,38 +296,104 @@ index dfdae53..7ddb048 100644
  
          private static TiledDungeon pickDungeon(int[] dungeIndices, LCGRandom mapRand, List<TiledDungeon> dungeons)
          {
-@@ -358,15 +376,24 @@ namespace Vintagestory.ServerMods
+@@ -516,60 +544,64 @@ namespace Vintagestory.ServerMods
              for (int dx = -1; dx <= 1; dx++)
              {
                  for (int dz = -1; dz <= 1; dz++)
                  {
                      var mapRegionIndex2D = MapRegionIndex2D(regionx + dx, regionz + dz);
--                    if (!dungeonPlaceTasksByRegion.TryGetValue(mapRegionIndex2D, out var dungePlaceTasks)) continue;
-+                    List<DungeonPlaceTask> dungePlaceTasks;
-+                    lock (stratumDungeonStateLock)
-+                    {
-+                        if (!dungeonPlaceTasksByRegion.TryGetValue(mapRegionIndex2D, out dungePlaceTasks)) continue;
-+                    }
- 
-                     foreach (var placeTask in dungePlaceTasks)
+-                    if (!DungeonProvider.dungeonPlaceTasksByRegion.TryGetValue(mapRegionIndex2D, out var dungePlaceTasks)) continue;
+-
+-                    var data = new SchematicPlacementData(worldgenBlockAccessor, sapi.World);
+-                    data.Set(request.Chunks, request.ChunkX, request.ChunkZ, EnumReplaceMode.ReplaceAll, null, GlobalConfig.ReplaceMetaBlocks);
+-
+-                    if (dungePlaceTasks.Count > 0)
++                    // Stratum: placement and the cached rock/surface state of shared tasks stay atomic per region.
++                    lock (DungeonProvider.StratumStateLock)
                      {
-                         if (!placeTask.DungeonBoundaries.Intersects(cuboid)) continue;
-+                        // Stratum: keep each shared task's placement and cached surface state atomic.
-+                        lock (stratumDungeonStateLock)
-+                        {
-+                            // Stratum: do not place tasks from a list replaced by region regeneration.
-+                            if (!dungeonPlaceTasksByRegion.TryGetValue(mapRegionIndex2D, out var activeTasks) || activeTasks != dungePlaceTasks) break;
-                         if (!tiledDungeonsSys.Tcfg.DungeonsByCode.TryGetValue(placeTask.Code, out var dungeon)) return; // Ignore dungeons that no longer exist in assets
+-                        data.Attributes = new TreeAttribute();
+-                        // the key ID is the start pos of the first tile we generated in TryPregenerateTiledDungeon and is set via SetKeyAttributes
+-                        data.Attributes.SetString("keyId", $"{dungePlaceTasks[0].DungeonBoundaries.X1},{dungePlaceTasks[0].DungeonBoundaries.Y1},{dungePlaceTasks[0].DungeonBoundaries.Z1}");
+-                    }
++                        if (!DungeonProvider.dungeonPlaceTasksByRegion.TryGetValue(mapRegionIndex2D, out var dungePlaceTasks)) continue;
  
-                         Block? rockBlock = null;
-                         // get the rockblock for the first generating chunk and reuse that for each room
-                         if (placeTask.RockBlockCode == null)
-@@ -500,10 +527,11 @@ namespace Vintagestory.ServerMods
+-                    foreach (var placeTask in dungePlaceTasks)
+-                    {
+-                        if (!placeTask.DungeonBoundaries.Intersects(cuboid)) continue;
+-                        if (!tiledDungeonsSys.Tcfg.TryGetDungeon(placeTask.Code, out var dungeon)) return; // Ignore dungeons that no longer exist in assets
++                        var data = new SchematicPlacementData(worldgenBlockAccessor, sapi.World);
++                        data.Set(request.Chunks, request.ChunkX, request.ChunkZ, EnumReplaceMode.ReplaceAll, null, GlobalConfig.ReplaceMetaBlocks);
  
-                         if (placeTask.SurfacePlaceTasks != null)
+-                        Block? rockBlock = null;
+-                        // get the rockblock for the first generating chunk and reuse that for each room
+-                        if (placeTask.RockBlockCode == null)
++                        if (dungePlaceTasks.Count > 0)
                          {
-                             generateDungeonSurfacePartial(request ,region, dungeon, placeTask.SurfacePlaceTasks, request.Chunks, request.ChunkX, request.ChunkZ, rockBlock);
-                         }
+-                            var posY = placeTask.TilePlaceTasks[0].Pos.Y;
+-                            for (var j = 0; rockBlock == null && j < 10; j++)
+-                            {
+-                                var block = worldgenBlockAccessor.GetBlockRaw(request.ChunkX * chunksize + 15, posY, request.ChunkZ * chunksize + 15, BlockLayersAccess.Solid);
++                            data.Attributes = new TreeAttribute();
++                            // the key ID is the start pos of the first tile we generated in TryPregenerateTiledDungeon and is set via SetKeyAttributes
++                            data.Attributes.SetString("keyId", $"{dungePlaceTasks[0].DungeonBoundaries.X1},{dungePlaceTasks[0].DungeonBoundaries.Y1},{dungePlaceTasks[0].DungeonBoundaries.Z1}");
++                        }
+ 
+-                                if (block.BlockMaterial == EnumBlockMaterial.Stone)
++                        foreach (var placeTask in dungePlaceTasks)
++                        {
++                            if (!placeTask.DungeonBoundaries.Intersects(cuboid)) continue;
++                            if (!tiledDungeonsSys.Tcfg.TryGetDungeon(placeTask.Code, out var dungeon)) return; // Ignore dungeons that no longer exist in assets
++
++                            Block? rockBlock = null;
++                            // get the rockblock for the first generating chunk and reuse that for each room
++                            if (placeTask.RockBlockCode == null)
++                            {
++                                var posY = placeTask.TilePlaceTasks[0].Pos.Y;
++                                for (var j = 0; rockBlock == null && j < 10; j++)
+                                 {
+-                                    rockBlock = block;
+-                                    placeTask.RockBlockCode = block.Code.ToString();
+-                                    placeTask.IsDirty = true;
+-                                    break;
+-                                }
++                                    var block = worldgenBlockAccessor.GetBlockRaw(request.ChunkX * chunksize + 15, posY, request.ChunkZ * chunksize + 15, BlockLayersAccess.Solid);
++
++                                    if (block.BlockMaterial == EnumBlockMaterial.Stone)
++                                    {
++                                        rockBlock = block;
++                                        placeTask.RockBlockCode = block.Code.ToString();
++                                        placeTask.IsDirty = true;
++                                        break;
++                                    }
+ 
+-                                posY -= 2;
++                                    posY -= 2;
++                                }
+                             }
+-                        }
+-                        else
+-                        {
+-                            rockBlock = worldgenBlockAccessor.GetBlock(placeTask.RockBlockCode);
+-                        }
+-                        data.RockBlock = rockBlock;
++                            else
++                            {
++                                rockBlock = worldgenBlockAccessor.GetBlock(placeTask.RockBlockCode);
++                            }
++                            data.RockBlock = rockBlock;
+ 
+-                        generateDungeonPartial(dungeon, placeTask, data);
++                            generateDungeonPartial(dungeon, placeTask, data);
+ 
+-                        // pregenrate the surface connection and then store it
+-                        // this needs to be done here since now we have the final terrain height
+-                        if (preGenDungeonStairs(placeTask, dungeon, region)) continue;
++                            // pregenrate the surface connection and then store it
++                            // this needs to be done here since now we have the final terrain height
++                            if (preGenDungeonStairs(placeTask, dungeon, region)) continue;
+ 
+-                        generateDungeonSurfacePartial(dungeon, placeTask, request, data);
++                            generateDungeonSurfacePartial(dungeon, placeTask, request, data);
 +                        }
                      }
                  }

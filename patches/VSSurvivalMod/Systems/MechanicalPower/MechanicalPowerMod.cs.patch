@@ -1,12 +1,12 @@
 diff --git a/VSSurvivalMod/Systems/MechanicalPower/MechanicalPowerMod.cs b/VSSurvivalMod/Systems/MechanicalPower/MechanicalPowerMod.cs
-index f2e4020..4b1178a 100644
+index a7e0ae5..352f31a 100644
 --- a/VSSurvivalMod/Systems/MechanicalPower/MechanicalPowerMod.cs
 +++ b/VSSurvivalMod/Systems/MechanicalPower/MechanicalPowerMod.cs
-@@ -59,10 +59,22 @@ namespace Vintagestory.GameContent.Mechanics
- 
-         public ICoreAPI Api;
+@@ -64,10 +64,22 @@ namespace Vintagestory.GameContent.Mechanics
  
          MechPowerData data = new MechPowerData();
+         readonly Dictionary<BlockPos, BEBehaviorMPBase> devicesByPosition = [];
+         readonly Dictionary<string, MechanicalMaterialPalette> materialPalettes = [];
          SimpleParticleProperties smokeParticles;
 +        private readonly List<MechanicalNetwork> stratumTickNetworks = new List<MechanicalNetwork>(); // Stratum: reuse per tick
 +        // Stratum: guards data.networksById and the fullyLoaded flag of every network in
@@ -25,7 +25,7 @@ index f2e4020..4b1178a 100644
          {
              return true;
          }
-@@ -151,12 +163,19 @@ namespace Vintagestory.GameContent.Mechanics
+@@ -170,12 +182,19 @@ namespace Vintagestory.GameContent.Mechanics
  
          protected void OnServerGameTick(float dt)
          {
@@ -47,7 +47,7 @@ index f2e4020..4b1178a 100644
                  {
                      network.ServerTick(dt, data.tickNumber);
  
-@@ -207,14 +226,16 @@ namespace Vintagestory.GameContent.Mechanics
+@@ -228,14 +247,16 @@ namespace Vintagestory.GameContent.Mechanics
              data.networksById.Remove(networkMessage.networkId);
          }
  
@@ -66,7 +66,7 @@ index f2e4020..4b1178a 100644
          public void broadcastNetwork(MechNetworkPacket packet)
          {
              serverNwChannel.BroadcastPacket(packet);
-@@ -295,19 +316,23 @@ namespace Vintagestory.GameContent.Mechanics
+@@ -388,19 +409,23 @@ namespace Vintagestory.GameContent.Mechanics
              Renderer?.Dispose();
          }
  
@@ -96,7 +96,7 @@ index f2e4020..4b1178a 100644
          public void testFullyLoaded(MechanicalNetwork mw)
          {
              if (Api.Side != EnumAppSide.Server || mw.fullyLoaded) return;
-@@ -328,20 +353,25 @@ namespace Vintagestory.GameContent.Mechanics
+@@ -421,20 +446,25 @@ namespace Vintagestory.GameContent.Mechanics
              if (allNetworksFullyLoaded || reason == EnumChunkDirtyReason.MarkedDirty) return;
  
              allNetworksFullyLoaded = true;
@@ -130,7 +130,7 @@ index f2e4020..4b1178a 100644
              }
  
              for (int i = 0; i < nowFullyLoaded.Count; i++)
-@@ -354,19 +384,28 @@ namespace Vintagestory.GameContent.Mechanics
+@@ -447,20 +477,29 @@ namespace Vintagestory.GameContent.Mechanics
          public MechanicalNetwork CreateNetwork(IMechanicalPowerDevice powerProducerNode)
          {
              MechanicalNetwork nw = new MechanicalNetwork(this, data.nextNetworkId);
@@ -150,6 +150,7 @@ index f2e4020..4b1178a 100644
  
          public void DeleteNetwork(MechanicalNetwork network)
          {
+             network.ClearLoadTopology();
 -            data.networksById.Remove(network.networkId);
 +            // Stratum: see stratumNetworksLock. Reentrant-safe: RebuildNetwork can call
 +            // this from inside its own Event_ChunkDirty lock, on the same thread.

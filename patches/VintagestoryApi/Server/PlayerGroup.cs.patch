@@ -1,13 +1,14 @@
 diff --git a/VintagestoryApi/Server/PlayerGroup.cs b/VintagestoryApi/Server/PlayerGroup.cs
-index 8f5e5d3..26600b1 100644
+index 4c435bc..b2bd523 100644
 --- a/VintagestoryApi/Server/PlayerGroup.cs
 +++ b/VintagestoryApi/Server/PlayerGroup.cs
-@@ -25,10 +25,33 @@ namespace Vintagestory.API.Server
+@@ -24,10 +24,34 @@ namespace Vintagestory.API.Server
+         public string Md5Identifier;
          [JsonProperty]
          public bool CreatedByPrivateMessage;
          [JsonProperty]
          public string JoinPolicy = null;
- 
++
 +        // Stratum start: issue #335 group administration. These persist to playergroups.json and
 +        // never reach a client: the wire format is the generated Packet_PlayerGroup, not this type.
 +        //
@@ -31,8 +32,8 @@ index 8f5e5d3..26600b1 100644
 +        public Dictionary<int, string> StratumRelations = null;
 +        // Stratum end
 +
+         [System.Text.Json.Serialization.JsonIgnore]
          public List<IPlayer> OnlinePlayers = new List<IPlayer>();
  
  
          public PlayerGroup()
-         {

@@ -1,9 +1,9 @@
 diff --git a/VintagestoryApi/Common/Model/Animation/ClientAnimator.cs b/VintagestoryApi/Common/Model/Animation/ClientAnimator.cs
-index 9636237..b9c0440 100644
+index eb66106..a20094b 100644
 --- a/VintagestoryApi/Common/Model/Animation/ClientAnimator.cs
 +++ b/VintagestoryApi/Common/Model/Animation/ClientAnimator.cs
-@@ -249,10 +249,11 @@ namespace Vintagestory.API.Common
-             return depth + 1;
+@@ -259,10 +259,11 @@ namespace Vintagestory.API.Common
+             return maxDepth;
          }
  
          public override ElementPose GetPosebyName(string name, StringComparison stringComparison = StringComparison.InvariantCultureIgnoreCase)

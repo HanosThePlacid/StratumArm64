@@ -1,5 +1,5 @@
 diff --git a/VSEssentials/Systems/WorldGen/Standard/ChunkGen/3.GenCaves/GenCaves.cs b/VSEssentials/Systems/WorldGen/Standard/ChunkGen/3.GenCaves/GenCaves.cs
-index 30f034d..0b05407 100644
+index c094fea..349e041 100644
 --- a/VSEssentials/Systems/WorldGen/Standard/ChunkGen/3.GenCaves/GenCaves.cs
 +++ b/VSEssentials/Systems/WorldGen/Standard/ChunkGen/3.GenCaves/GenCaves.cs
 @@ -10,19 +10,51 @@ namespace Vintagestory.ServerMods
@@ -78,9 +78,9 @@ index 30f034d..0b05407 100644
          public override void initWorldGen()
          {
              base.initWorldGen();
-             caveRand = new LCGRandom(api.WorldManager.Seed + 123128);
-             basaltNoise = NormalizedSimplexNoise.FromDefaultOctaves(2, 1f / 3.5f, 0.9f, api.World.Seed + 12);
-             heightvarNoise = NormalizedSimplexNoise.FromDefaultOctaves(3, 1f / 20f, 0.9f, api.World.Seed + 12);
+             caveRand = new LCGRandom(api.WorldManager.SeedWorldgen + 123128);
+             basaltNoise = NormalizedSimplexNoise.FromDefaultOctaves(2, 1f / 3.5f, 0.9f, api.World.SeedWorldgen + 12);
+             heightvarNoise = NormalizedSimplexNoise.FromDefaultOctaves(3, 1f / 20f, 0.9f, api.World.SeedWorldgen + 12);
  
              regionsize = api.World.BlockAccessor.RegionSize;
 +            stratumWorkers = new StratumWorkerInstances<GenCaves>(StratumCreateWorker);
@@ -89,15 +89,15 @@ index 30f034d..0b05407 100644
 +        private void StratumGenChunkColumnOnWorker(IChunkColumnGenerateRequest request)
 +        {
 +            stratumWorkers.Current.GenChunkColumn(request);
-         }
- 
++        }
++
 +        private GenCaves StratumCreateWorker()
 +        {
 +            GenCaves worker = new GenCaves();
 +            worker.StratumCopyStateFrom(this);
 +            return worker;
-+        }
-+
+         }
+ 
 +        protected override void StratumCopyStateFrom(GenPartial source)
 +        {
 +            base.StratumCopyStateFrom(source);
@@ -107,7 +107,7 @@ index 30f034d..0b05407 100644
 +            basaltNoise = origin.basaltNoise;
 +            heightvarNoise = origin.heightvarNoise;
 +            regionsize = origin.regionsize;
-+            caveRand = new LCGRandom(api.WorldManager.Seed + 123128);
++            caveRand = new LCGRandom(api.WorldManager.SeedWorldgen + 123128);
 +
 +            // Stratum start: reset per-worker mutable state.
 +            stratumPendIdx = null;
@@ -130,7 +130,7 @@ index 30f034d..0b05407 100644
 +
          private TextCommandResult CmdCaveGenTest(TextCommandCallingArgs args)
          {
--            caveRand = new LCGRandom(api.WorldManager.Seed + 123128);
+-            caveRand = new LCGRandom(api.WorldManager.SeedWorldgen + 123128);
 -            initWorldGen();
 +            if (heightvarNoise == null)
 +            {
@@ -239,12 +239,12 @@ index 30f034d..0b05407 100644
 +                        // thread can enumerate). No external locking needed.
 +                        api.WorldManager.SunFloodChunkColumnForWorldGen(chunks, chunkX, chunkZ);
 +                        cmd.worldgenBlockAccessor.RunScheduledBlockLightUpdates(chunkX, chunkZ);
-+
+ 
+-            return TextCommandResult.Success("Generated and chunks force resend flags set");
 +                        MarkDirty(chunkX, chunkZ, chunks);
 +                    }
 +                }
- 
--            return TextCommandResult.Success("Generated and chunks force resend flags set");
++
 +                return TextCommandResult.Success("Generated and chunks force resend flags set");
 +            }
          }
@@ -601,7 +601,7 @@ index 30f034d..0b05407 100644
                      int num = 3 + caveRand.NextInt(4);
                      for (int i = 0; i < num; i++)
                      {
-@@ -493,58 +642,50 @@ namespace Vintagestory.ServerMods
+@@ -493,21 +642,16 @@ namespace Vintagestory.ServerMods
                      return;
                  }
  
@@ -622,185 +622,21 @@ index 30f034d..0b05407 100644
          {
              IMapChunk mapchunk = chunks[0].MapChunk;
  
--            // One extra size for checking if we run into water
-+            // Vanilla checks the whole inflated ellipsoid before it carves anything.
-+            // A liquid anywhere in that ellipsoid abandons the step.
-             horRadius++;
--            vertRadius+=2;
-+            vertRadius += 2;
- 
-             int mindx = (int)GameMath.Clamp(centerX - horRadius, 0, chunksize - 1);
-             int maxdx = (int)GameMath.Clamp(centerX + horRadius + 1, 0, chunksize - 1);
-             int mindy = (int)GameMath.Clamp(centerY - vertRadius * 0.7f, 1, worldheight - 1);
-             int maxdy = (int)GameMath.Clamp(centerY + vertRadius + 1, 1, worldheight - 1);
-             int mindz = (int)GameMath.Clamp(centerZ - horRadius, 0, chunksize - 1);
-             int maxdz = (int)GameMath.Clamp(centerZ + horRadius + 1, 0, chunksize - 1);
- 
--            double xdistRel, ydistRel, zdistRel;
-             double hRadiusSq = horRadius * horRadius;
-             double vRadiusSq = vertRadius * vertRadius;
-             double distortStrength = GameMath.Clamp(vertRadius / 4.0, 0, 0.1);
- 
-             for (int lx = mindx; lx <= maxdx; lx++)
-             {
--                xdistRel = (lx - centerX) * (lx - centerX) / hRadiusSq;
-+                double xdistRel = (lx - centerX) * (lx - centerX) / hRadiusSq;
- 
-                 for (int lz = mindz; lz <= maxdz; lz++)
-                 {
--                    zdistRel = (lz - centerZ) * (lz - centerZ) / hRadiusSq;
--
-+                    double zdistRel = (lz - centerZ) * (lz - centerZ) / hRadiusSq;
-                     double heightrnd = (mapchunk.CaveHeightDistort[lz * chunksize + lx] - 127) * distortStrength;
- 
-                     for (int y = mindy; y <= maxdy + 10; y++)
-                     {
-                         double yDist = y - centerY;
-                         double heightOffFac = yDist > 0 ? heightrnd * heightrnd : 0;
--
--                        ydistRel = yDist * yDist / (vRadiusSq + heightOffFac);
--
-+                        double ydistRel = yDist * yDist / (vRadiusSq + heightOffFac);
-                         if (xdistRel + ydistRel + zdistRel > 1.0 || y > worldheight - 1) continue;
- 
-                         int ly = y % chunksize;
-                         var block = api.World.Blocks[chunks[y / chunksize].Data.GetFluid((ly * chunksize + lz) * chunksize + lx)];
-                         if (block.LiquidCode != null)
-@@ -553,26 +694,22 @@ namespace Vintagestory.ServerMods
-                         }
-                     }
-                 }
-             }
- 
--
-             horRadius--;
--            vertRadius-=2;
-+            vertRadius -= 2;
- 
-             mindx = (int)GameMath.Clamp(centerX - horRadius, 0, chunksize - 1);
-             maxdx = (int)GameMath.Clamp(centerX + horRadius + 1, 0, chunksize - 1);
-             mindz = (int)GameMath.Clamp(centerZ - horRadius, 0, chunksize - 1);
-             maxdz = (int)GameMath.Clamp(centerZ + horRadius + 1, 0, chunksize - 1);
--
-             mindy = (int)GameMath.Clamp(centerY - vertRadius * 0.7f, 1, worldheight - 1);
-             maxdy = (int)GameMath.Clamp(centerY + vertRadius + 1, 1, worldheight - 1);
--
-             hRadiusSq = horRadius * horRadius;
-             vRadiusSq = vertRadius * vertRadius;
- 
--
-             int geoActivity = getGeologicActivity(chunkX * chunksize + (int)centerX, chunkZ * chunksize + (int)centerZ);
-             genHotSpring &= geoActivity > 128;
- 
-             if (genHotSpring && centerX >= 0 && centerX < 32 && centerZ >= 0 && centerZ < 32)
-             {
-@@ -582,78 +719,78 @@ namespace Vintagestory.ServerMods
-                 mapchunk.SetModdata("hotspringlocations", data);
-             }
- 
-             int yLavaStart = (geoActivity * 16) / 128;
- 
--
-             for (int lx = mindx; lx <= maxdx; lx++)
-             {
--                xdistRel = (lx - centerX) * (lx - centerX) / hRadiusSq;
-+                double xdistRel = (lx - centerX) * (lx - centerX) / hRadiusSq;
- 
-                 for (int lz = mindz; lz <= maxdz; lz++)
-                 {
--                    zdistRel = (lz - centerZ) * (lz - centerZ) / hRadiusSq;
--
--                    double heightrnd = (mapchunk.CaveHeightDistort[lz * chunksize + lx] - 127) * distortStrength;
--                    int surfaceY = terrainheightmap[lz * chunksize + lx];
-+                    double zdistRel = (lz - centerZ) * (lz - centerZ) / hRadiusSq;
-+                    int idx2d = lz * chunksize + lx;
-+                    double heightrnd = (mapchunk.CaveHeightDistort[idx2d] - 127) * distortStrength;
-+                    int surfaceY = terrainheightmap[idx2d];
- 
-                     for (int y = maxdy + 10; y >= mindy; y--)
-                     {
-                         double yDist = y - centerY;
--                        double heightOffFac = yDist > 0 ? heightrnd * heightrnd * Math.Min(1, Math.Abs(y - surfaceY) /10.0) : 0;
--
--                        ydistRel = yDist * yDist / (vRadiusSq + heightOffFac);
--
-+                        double heightOffFac = yDist > 0 ? heightrnd * heightrnd * Math.Min(1, Math.Abs(y - surfaceY) / 10.0) : 0;
-+                        double ydistRel = yDist * yDist / (vRadiusSq + heightOffFac);
-                         if (y > worldheight - 1 || xdistRel + ydistRel + zdistRel > 1.0) continue;
- 
--                        if (terrainheightmap[lz * chunksize + lx] == y)
-+                        if (terrainheightmap[idx2d] == y)
-                         {
--                            terrainheightmap[lz * chunksize + lx] = (ushort)(y - 1);
--                            rainheightmap[lz * chunksize + lx]--;
-+                            terrainheightmap[idx2d] = (ushort)(y - 1);
-+                            rainheightmap[idx2d]--;
-                         }
- 
--                        IChunkBlocks chunkBlockData = chunks[y / chunksize].Data;
-+                        int chunkY = y / chunksize;
-                         int index3d = ((y % chunksize) * chunksize + lz) * chunksize + lx;
- 
-                         if (y == 11)
-                         {
-                             if (basaltNoise.Noise(chunkX * chunksize + lx, chunkZ * chunksize + lz) > 0.65)
-                             {
--                                chunkBlockData[index3d] = gcfg.basaltBlockId;
--                                terrainheightmap[lz * chunksize + lx] = Math.Max(terrainheightmap[lz * chunksize + lx], (ushort)11);
--                                rainheightmap[lz * chunksize + lx] = Math.Max(rainheightmap[lz * chunksize + lx], (ushort)11);
-+                                StratumAppend(chunkY, index3d, gcfg.basaltBlockId);
-+                                terrainheightmap[idx2d] = Math.Max(terrainheightmap[idx2d], (ushort)11);
-+                                rainheightmap[idx2d] = Math.Max(rainheightmap[idx2d], (ushort)11);
-                             }
-                             else
-                             {
--                                chunkBlockData[index3d] = 0;
-+                                StratumAppend(chunkY, index3d, 0);
-                                 if (y > yLavaStart)
+             // One extra size for checking if we run into water
+@@ -625,11 +769,11 @@ namespace Vintagestory.ServerMods
+                                 } else
                                  {
--                                    chunkBlockData[index3d] = gcfg.basaltBlockId;
--                                } else
-+                                    StratumAppend(chunkY, index3d, gcfg.basaltBlockId);
-+                                }
-+                                else
-                                 {
--                                    chunkBlockData.SetFluid(index3d, gcfg.lavaBlockId);
-+                                    chunks[chunkY].Data.SetFluid(index3d, gcfg.lavaBlockId);
+                                     chunkBlockData.SetFluid(index3d, gcfg.lavaBlockId);
                                  }
  
 -                                if (y <= yLavaStart) worldgenBlockAccessor.ScheduleBlockLightUpdate(new BlockPos(chunkX * chunksize + lx, y, chunkZ * chunksize + lz), airBlockId, gcfg.lavaBlockId);
-+                                if (y <= yLavaStart)
-+                                {
-+                                    stratumPendLight.Add(new Vec4i(new BlockPos(chunkX * chunksize + lx, y, chunkZ * chunksize + lz), gcfg.lavaBlockId));
-+                                }
++                                if (y <= yLavaStart) stratumPendLight.Add(new Vec4i(new BlockPos(chunkX * chunksize + lx, y, chunkZ * chunksize + lz), gcfg.lavaBlockId)); // Stratum: batched after the column, see GeneratePartial
                              }
--
+ 
                          }
                          else if (y < 12)
                          {
--                            chunkBlockData[index3d] = 0;
-+                            StratumAppend(chunkY, index3d, 0);
-                             if (y > yLavaStart)
-                             {
--                                chunkBlockData[index3d] = gcfg.basaltBlockId;
-+                                StratumAppend(chunkY, index3d, gcfg.basaltBlockId);
-                             }
-                             else
-                             {
--                                chunkBlockData.SetFluid(index3d, gcfg.lavaBlockId);
-+                                chunks[chunkY].Data.SetFluid(index3d, gcfg.lavaBlockId);
-                             }
-                         }
-                         else
-                         {
--                            chunkBlockData.SetBlockAir(index3d);
-+                            StratumAppend(chunkY, index3d, 0);
-                         }
-                     }
-                 }
-             }
- 
-@@ -669,8 +806,7 @@ namespace Vintagestory.ServerMods
+@@ -681,8 +825,7 @@ namespace Vintagestory.ServerMods
              int rlX = (posx / chunksize) % regionChunkSize;
              int rlZ = (posz / chunksize) % regionChunkSize;
  

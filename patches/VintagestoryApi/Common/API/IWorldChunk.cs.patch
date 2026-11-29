@@ -1,5 +1,5 @@
 diff --git a/VintagestoryApi/Common/API/IWorldChunk.cs b/VintagestoryApi/Common/API/IWorldChunk.cs
-index 1016d62..8a471eb 100644
+index 3c9918b..739255b 100644
 --- a/VintagestoryApi/Common/API/IWorldChunk.cs
 +++ b/VintagestoryApi/Common/API/IWorldChunk.cs
 @@ -10,11 +10,11 @@ namespace Vintagestory.API.Common
@@ -128,7 +128,7 @@ index 1016d62..8a471eb 100644
  
  
      public interface IWorldChunk
-@@ -195,58 +260,58 @@ namespace Vintagestory.API.Common
+@@ -197,58 +262,58 @@ namespace Vintagestory.API.Common
          bool Disposed { get; }
  
          /// <summary>
@@ -197,7 +197,7 @@ index 1016d62..8a471eb 100644
  
          /// <summary>
          /// Can be used to store non-serialized mod data that is only serialized into the standard moddata dictionary on unload. This prevents the need for constant serializing/deserializing. Useful when storing large amounts of data. Is not populated on chunk load, you need to populate it with stored data yourself using GetModData()
-@@ -256,101 +321,101 @@ namespace Vintagestory.API.Common
+@@ -258,30 +323,30 @@ namespace Vintagestory.API.Common
  
  
          /// <summary>
@@ -231,6 +231,11 @@ index 1016d62..8a471eb 100644
 +        /// <param name="pos"></param</param>
          /// <returns></returns>
          BlockEntity GetLocalBlockEntityAtBlockPos(BlockPos pos);
+ 
+         /// <summary>
+         /// Retrieve a block entity from this chunk
+@@ -291,75 +356,75 @@ namespace Vintagestory.API.Common
+         BlockEntity GetLocalBlockEntityAtBlockPos(FastBlockPos pos);
  
          /// <summary>
          /// Sets a decor block to the side of an existing block. Use air block (id 0) to remove a decor.<br/>
@@ -327,7 +332,7 @@ index 1016d62..8a471eb 100644
  
          /// <summary>
          /// Only to be implemented client side
-@@ -358,13 +423,13 @@ namespace Vintagestory.API.Common
+@@ -367,13 +432,13 @@ namespace Vintagestory.API.Common
          void FinishLightDoubleBuffering();
  
          /// <summary>

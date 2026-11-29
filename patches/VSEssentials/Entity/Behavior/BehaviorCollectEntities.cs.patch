@@ -1,12 +1,12 @@
 diff --git a/VSEssentials/Entity/Behavior/BehaviorCollectEntities.cs b/VSEssentials/Entity/Behavior/BehaviorCollectEntities.cs
-index 711b1bb..b9eb082 100644
+index a5bc5ed..f47d66f 100644
 --- a/VSEssentials/Entity/Behavior/BehaviorCollectEntities.cs
 +++ b/VSEssentials/Entity/Behavior/BehaviorCollectEntities.cs
-@@ -21,10 +21,17 @@ namespace Vintagestory.GameContent
-         Vec3d tmp = new Vec3d();
- 
+@@ -25,10 +25,16 @@ namespace Vintagestory.GameContent
          float itemsPerSecond = 23f;
          float unconsumedDeltaTime;
+ 
+         protected EntityPartitioning partitionUtil;
  
 +        // Stratum: configurable scan stride. Only run the spatial query every N ticks,
 +        // phase-offset by EntityId so 600 players don't all scan on the same tick.
@@ -14,13 +14,12 @@ index 711b1bb..b9eb082 100644
 +        // Pickup latency increase: 66-100ms (imperceptible).
 +        public static int StratumCollectStrideInterval = 3;
 +        private float stratumAccumulatedDelta;
-+
          public EntityBehaviorCollectEntities(Entity entity) : base(entity)
          {
          }
  
- 
-@@ -44,15 +51,31 @@ namespace Vintagestory.GameContent
+         public override void Initialize(EntityProperties properties, JsonObject attributes)
+@@ -54,18 +60,34 @@ namespace Vintagestory.GameContent
              }
              if (waitTicks-- > 0) return;
  
@@ -42,8 +41,11 @@ index 711b1bb..b9eb082 100644
 +            // Stratum end
 +
              tmp.Set(entity.Pos.X, entity.Pos.InternalY + entity.SelectionBox.Y1 + entity.SelectionBox.Y2 / 2, entity.Pos.Z);
-             Entity[] entities = entity.World.GetEntitiesAround(tmp, 1.5f, 1.5f, entityMatcher);
-             if (entities.Length == 0)
+ 
+             List<Entity> entities = new List<Entity>();
+             partitionUtil.WalkEntities(entity.Pos.X, entity.Pos.Y, entity.Pos.Z, 1.5, (e) => { entities.Add(e); return true; }, onRangeTest, EnumEntitySearchType.Inanimate);
+             
+             if (entities.Count == 0)
              {
                  unconsumedDeltaTime = 0;
 +                waitTicks = 2;

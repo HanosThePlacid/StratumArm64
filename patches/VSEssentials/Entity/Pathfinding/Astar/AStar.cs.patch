@@ -1,5 +1,5 @@
 diff --git a/VSEssentials/Entity/Pathfinding/Astar/AStar.cs b/VSEssentials/Entity/Pathfinding/Astar/AStar.cs
-index c3fe425..ebcdac1 100644
+index 0b03052..24d1b96 100644
 --- a/VSEssentials/Entity/Pathfinding/Astar/AStar.cs
 +++ b/VSEssentials/Entity/Pathfinding/Astar/AStar.cs
 @@ -21,10 +21,78 @@ namespace Vintagestory.Essentials
@@ -97,16 +97,16 @@ index c3fe425..ebcdac1 100644
  
              openSet.Clear();
              closedSet.Clear();
-@@ -112,11 +181,11 @@ namespace Vintagestory.Essentials
- 
-                 for (int i = 0; i < Cardinal.ALL.Length; i++)
-                 {
-                     Cardinal card = Cardinal.ALL[i];
- 
--                    PathNode neighbourNode = new PathNode(nearestNode, card);
-+                    PathNode neighbourNode = StratumRentNode(nearestNode, card); // Stratum: pooled
- 
-                     float extraCost = 0;
-                     PathNode existingNeighbourNode = openSet.TryFindValue(neighbourNode);
-                     if (!(existingNeighbourNode is null))   // we have to do a null check using "is null" due to foibles in PathNode.Equals()
+@@ -133,11 +202,11 @@ namespace Vintagestory.Essentials
+                     }
+                     else if (!closedSet.Contains(tmpNode))
                      {
+                         if (traversable(tmpNode, stepHeight, maxFallHeight, entityCollBox, card, ref extraCost))
+                         {
+-                            PathNode neighbourNode = new PathNode(tmpNode);
++                            PathNode neighbourNode = StratumRentNode(tmpNode); // Stratum: pooled
+                             UpdateNode(nearestNode, neighbourNode, extraCost);
+                             
+                             neighbourNode.hCost = modeMinFleeDistance > 0 ? 1 + modeMinFleeDistance - neighbourNode.distanceTo(targetNode) : neighbourNode.distanceTo(targetNode);
+                             openSet.Add(neighbourNode);
+                         }

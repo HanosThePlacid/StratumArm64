@@ -18,9 +18,8 @@ internal static class StratumBlockReachGuard
 
 	public static bool IsWithinBlockInteractionRange(IPlayer player, BlockPos blockPos, float slack)
 	{
-#pragma warning disable CS0618 // Vintage Story 1.22 exposes no replacement for the BlockPos overload.
-		return player.IsInInteractionRangeOf(blockPos, slack);
-#pragma warning restore CS0618
+		// Stratum: 1.23 dropped the BlockPos overload; the FastBlockPos one measures to the selection boxes.
+		return player.IsInInteractionRangeOf(new FastBlockPos(blockPos), slack);
 	}
 
 	private static bool TryAccept(ServerMain server, ConnectedClient client, BlockSelection selection, string action, out string disconnectReason)

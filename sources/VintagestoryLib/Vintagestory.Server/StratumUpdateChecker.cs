@@ -407,7 +407,17 @@ internal readonly struct ParsedStratumVersion : IComparable<ParsedStratumVersion
 			suffix = revisionPart.Substring(dash + 1);
 			revisionPart = revisionPart.Substring(0, dash);
 		}
-		return new ParsedStratumVersion(ParseVersion(parts[0]), ParseRevision(revisionPart), suffix);
+		// A pre-release base game ("1.23.0-pre.2-stratum.1") is not a System.Version; its
+		// label counts as a prerelease suffix so it sorts before the stable build.
+		string gamePart = parts[0];
+		int gameDash = gamePart.IndexOf('-');
+		if (gameDash >= 0)
+		{
+			string gameSuffix = gamePart.Substring(gameDash + 1);
+			suffix = string.IsNullOrEmpty(suffix) ? gameSuffix : gameSuffix + "-" + suffix;
+			gamePart = gamePart.Substring(0, gameDash);
+		}
+		return new ParsedStratumVersion(ParseVersion(gamePart), ParseRevision(revisionPart), suffix);
 	}
 
 	public int CompareTo(ParsedStratumVersion other)

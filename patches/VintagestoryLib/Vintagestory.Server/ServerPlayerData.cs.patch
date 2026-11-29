@@ -1,8 +1,8 @@
 diff --git a/VintagestoryLib/Vintagestory.Server/ServerPlayerData.cs b/VintagestoryLib/Vintagestory.Server/ServerPlayerData.cs
-index 5392fb5..e585bd3 100644
+index 3c22dba..f289eaf 100644
 --- a/VintagestoryLib/Vintagestory.Server/ServerPlayerData.cs
 +++ b/VintagestoryLib/Vintagestory.Server/ServerPlayerData.cs
-@@ -6,11 +6,11 @@ using Vintagestory.API.Server;
+@@ -7,11 +7,11 @@ using Vintagestory.API.Server;
  using Vintagestory.API.Util;
  using Vintagestory.Common;
  
@@ -15,3 +15,18 @@ index 5392fb5..e585bd3 100644
  	[JsonProperty]
  	public string PlayerUID;
  
+@@ -53,11 +53,13 @@ public class ServerPlayerData : IComparable<ServerPlayerData>, IServerPlayerData
+ 	public string LastJoinDate { get; set; }
+ 
+ 	[JsonProperty]
+ 	public string LastCharacterSelectionDate { get; set; }
+ 
+-	[JsonIgnore]
++	// Stratum: the decompiler drops the namespace and both JSON libraries are imported here. Ignore it for both.
++	[Newtonsoft.Json.JsonIgnore]
++	[System.Text.Json.Serialization.JsonIgnore]
+ 	public Dictionary<int, PlayerGroupMembership> PlayerGroupMemberships => PlayerGroupMemberShips;
+ 
+ 	Dictionary<string, string> IServerPlayerData.CustomPlayerData => CustomPlayerData;
+ 
+ 	int IServerPlayerData.ExtraLandClaimAllowance

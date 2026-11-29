@@ -40,9 +40,7 @@ public static class StratumInventoryPrivacy
 
 	private static bool IsInBlockInteractionRange(IPlayer player, BlockPos blockPos)
 	{
-#pragma warning disable CS0618 // Vintage Story 1.22 exposes no replacement for the BlockPos overload.
-		return player.IsInInteractionRangeOf(blockPos);
-#pragma warning restore CS0618
+		return player.IsInInteractionRangeOf(new FastBlockPos(blockPos));
 	}
 
 	/// <summary>Requires an open inventory and current access.</summary>

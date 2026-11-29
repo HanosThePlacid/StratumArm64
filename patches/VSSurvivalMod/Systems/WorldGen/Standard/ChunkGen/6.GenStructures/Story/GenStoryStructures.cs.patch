@@ -1,8 +1,8 @@
 diff --git a/VSSurvivalMod/Systems/WorldGen/Standard/ChunkGen/6.GenStructures/Story/GenStoryStructures.cs b/VSSurvivalMod/Systems/WorldGen/Standard/ChunkGen/6.GenStructures/Story/GenStoryStructures.cs
-index 998a40c..f0d3828 100644
+index 714dc40..d41f01a 100644
 --- a/VSSurvivalMod/Systems/WorldGen/Standard/ChunkGen/6.GenStructures/Story/GenStoryStructures.cs
 +++ b/VSSurvivalMod/Systems/WorldGen/Standard/ChunkGen/6.GenStructures/Story/GenStoryStructures.cs
-@@ -131,18 +131,25 @@ namespace Vintagestory.GameContent
+@@ -132,18 +132,25 @@ namespace Vintagestory.GameContent
          protected IServerNetworkChannel serverChannel;
          protected IWorldGenBlockAccessor worldgenBlockAccessor;
          protected ICoreServerAPI api;
@@ -31,7 +31,7 @@ index 998a40c..f0d3828 100644
              this.api = api;
              base.StartServerSide(api);
  
-@@ -375,10 +382,26 @@ namespace Vintagestory.GameContent
+@@ -376,10 +383,26 @@ namespace Vintagestory.GameContent
                  struc.MinSpawnDistZ = (int)(struc.MinSpawnDistZ * distScale);
  
                  struc.MaxSpawnDistX = (int)(struc.MaxSpawnDistX * distScale);
@@ -56,9 +56,9 @@ index 998a40c..f0d3828 100644
  
              DetermineStoryStructures();
              // reset strucRand after DetermineStoryStructures was run
-             strucRand.SetWorldSeed(api.WorldManager.Seed + 1095);
+             strucRand.SetWorldSeed(api.WorldManager.SeedWorldgen + 1095);
          }
-@@ -675,77 +698,123 @@ namespace Vintagestory.GameContent
+@@ -676,77 +699,123 @@ namespace Vintagestory.GameContent
          private void OnWorldGenBlockAccessor(IChunkProviderThread chunkProvider)
          {
              worldgenBlockAccessor = chunkProvider.GetBlockAccessor(false);

@@ -1,17 +1,17 @@
 diff --git a/VintagestoryApi/Common/Model/Animation/AnimationManager.cs b/VintagestoryApi/Common/Model/Animation/AnimationManager.cs
-index 573ec12..ddd9d6b 100644
+index 0f79806..29a9ed7 100644
 --- a/VintagestoryApi/Common/Model/Animation/AnimationManager.cs
 +++ b/VintagestoryApi/Common/Model/Animation/AnimationManager.cs
-@@ -27,11 +27,23 @@ namespace Vintagestory.API.Common
+@@ -26,11 +26,23 @@ namespace Vintagestory.API.Common
          public bool AnimationsDirty { get; set; }
  
          /// <summary>
          /// The animator for the animation manager.
          /// </summary>
--        public IAnimator Animator { get; set; }
-+        private IAnimator stratumAnimator;
+-        public IAnimator? Animator { get; set; }
++        private IAnimator? stratumAnimator;
 +
-+        public IAnimator Animator
++        public IAnimator? Animator
 +        {
 +            get
 +            {
@@ -26,27 +26,28 @@ index 573ec12..ddd9d6b 100644
          /// <summary>
          /// The entity head controller for this animator.
          /// </summary>
-         public IHeadController HeadController { get; set; }
-@@ -44,13 +56,49 @@ namespace Vintagestory.API.Common
+         public IHeadController? HeadController { get; set; }
+@@ -43,14 +55,50 @@ namespace Vintagestory.API.Common
  
          public bool AdjustCollisionBoxToAnimation { get; set; }
  
-         public List<AnimFrameCallback> Triggers;
+         public List<AnimFrameCallback>? Triggers;
  
--        public event StartAnimationDelegate OnStartAnimation;
--        public event StartAnimationDelegate OnAnimationReceived;
--        public event Action<string> OnAnimationStopped;
+-        public event StartAnimationDelegate? OnStartAnimation;
+-        public event StartAnimationDelegate? OnAnimationReceived;
+-        public event Action<string>? OnAnimationStopped;
+ 
 +        // Stratum: allow the server to lazily attach animators when mods subscribe to server animation callbacks.
-+        public static Action<AnimationManager, Entity, string> StratumServerAnimatorDemand;
++        public static Action<AnimationManager, Entity, string>? StratumServerAnimatorDemand;
 +
 +        // Stratum: entities that need server side poses pull their deferred shape through this.
-+        public static Action<Entity> StratumServerShapeDemand;
++        public static Action<Entity>? StratumServerShapeDemand;
 +
-+        private StartAnimationDelegate stratumOnStartAnimation;
-+        private StartAnimationDelegate stratumOnAnimationReceived;
-+        private Action<string> stratumOnAnimationStopped;
++        private StartAnimationDelegate? stratumOnStartAnimation;
++        private StartAnimationDelegate? stratumOnAnimationReceived;
++        private Action<string>? stratumOnAnimationStopped;
 +
-+        public event StartAnimationDelegate OnStartAnimation
++        public event StartAnimationDelegate? OnStartAnimation
 +        {
 +            add
 +            {
@@ -56,7 +57,7 @@ index 573ec12..ddd9d6b 100644
 +            remove { stratumOnStartAnimation -= value; }
 +        }
 +
-+        public event StartAnimationDelegate OnAnimationReceived
++        public event StartAnimationDelegate? OnAnimationReceived
 +        {
 +            add
 +            {
@@ -66,7 +67,7 @@ index 573ec12..ddd9d6b 100644
 +            remove { stratumOnAnimationReceived -= value; }
 +        }
 +
-+        public event Action<string> OnAnimationStopped
++        public event Action<string>? OnAnimationStopped
 +        {
 +            add
 +            {
@@ -76,13 +77,13 @@ index 573ec12..ddd9d6b 100644
 +            remove { stratumOnAnimationStopped -= value; }
 +        }
  
+         Dictionary<string, ILoadedSound>? loopingSounds = null;
  
-         /// <summary>
-         /// The entity attached to this Animation Manager.
-         /// </summary>
-@@ -71,10 +119,19 @@ namespace Vintagestory.API.Common
+         public bool RunWhilePaused = false;
+ 
+@@ -73,10 +121,19 @@ namespace Vintagestory.API.Common
+         {
              this.api = api;
-             this.entity = entity;
              capi = api as ICoreClientAPI;
          }
  
@@ -95,35 +96,33 @@ index 573ec12..ddd9d6b 100644
 +            }
 +        }
 +
-         public IAnimator LoadAnimator(ICoreAPI api, Entity entity, Shape entityShape, RunningAnimation[] copyOverAnims, bool requirePosesOnServer, string[] disableElements, params string[] requireJointsForElements)
+         public IAnimator? LoadAnimator(ICoreAPI api, Entity entity, Shape? entityShape, RunningAnimation[] copyOverAnims, bool requirePosesOnServer, string[] disableElements, params string[] requireJointsForElements)
          {
              Init(entity.Api, entity);
  
              if (entityShape == null) return null;
-@@ -127,11 +184,12 @@ namespace Vintagestory.API.Common
+@@ -129,10 +186,11 @@ namespace Vintagestory.API.Common
              return false;
          }
  
-         public virtual RunningAnimation GetAnimationState(string anim)
+         public virtual RunningAnimation? GetAnimationState(string anim)
          {
--            return Animator.GetAnimationState(anim);
 +            StratumEnsureServerAnimator("GetAnimationState");
-+            return Animator?.GetAnimationState(anim);
+             return Animator?.GetAnimationState(anim);
          }
  
          /// <summary>
          /// If given animation is running, will set its progress to the first animation frame
-         /// </summary>
-@@ -151,31 +209,34 @@ namespace Vintagestory.API.Common
+@@ -179,31 +237,34 @@ namespace Vintagestory.API.Common
          /// As StartAnimation, except that it does not attempt to start the animation if the named animation is non-existent for this entity
          /// </summary>
          /// <param name="animdata"></param>
          public virtual bool TryStartAnimation(AnimationMetaData animdata)
          {
--            if (((AnimatorBase)Animator).GetAnimationState(animdata.Animation) == null) return false;
+-            if (Animator?.GetAnimationState(animdata.Animation) == null) return false;
 +            StratumEnsureServerAnimator("TryStartAnimation");
 +            if (stratumAnimator == null) return false;
-+            if (((AnimatorBase)stratumAnimator).GetAnimationState(animdata.Animation) == null) return false;
++            if (stratumAnimator.GetAnimationState(animdata.Animation) == null) return false;
              return StartAnimation(animdata);
          }
  
@@ -152,23 +151,23 @@ index 573ec12..ddd9d6b 100644
                      if (handling == EnumHandling.PreventSubsequent) return started;
                      if (animdata == null)
                      {
-@@ -231,10 +292,15 @@ namespace Vintagestory.API.Common
+@@ -259,10 +320,15 @@ namespace Vintagestory.API.Common
          /// <param name="code"></param>
-         public virtual void StopAnimation(string code)
+         public virtual void StopAnimation(string? code)
          {
-             if (code == null || entity == null) return;
+             if (code == null) return;
  
 +            if (StratumShouldKeepMovingAnimationActive(code))
 +            {
 +                return;
 +            }
 +
-             if (entity.World.Side == EnumAppSide.Server)
+             ClearFrameCallbacks(code);
+             if (entity.Properties.Client.AnimationsByMetaCode.TryGetValue(code, out AnimationMetaData? animdata))
              {
-                 AnimationsDirty = true;
+                 ClearFrameCallbacks(animdata.Animation);
              }
- 
-@@ -254,10 +320,94 @@ namespace Vintagestory.API.Common
+@@ -299,10 +365,94 @@ namespace Vintagestory.API.Common
              {
                  entity.UpdateDebugAttributes();
              }
@@ -261,12 +260,12 @@ index 573ec12..ddd9d6b 100644
  
          public virtual void StopAllAnimations()
          {
-             if (entity == null) return;
- 
-@@ -352,11 +502,11 @@ namespace Vintagestory.API.Common
+             if (entity.World.Side == EnumAppSide.Server)
+             {
+@@ -403,11 +553,11 @@ namespace Vintagestory.API.Common
          }
  
-         protected virtual void onReceivedServerAnimation(AnimationMetaData animmetadata)
+         protected virtual void onReceivedServerAnimation(ref AnimationMetaData animmetadata)
          {
              EnumHandling handling = EnumHandling.PassThrough;
 -            OnAnimationReceived?.Invoke(ref animmetadata, ref handling);
@@ -274,9 +273,9 @@ index 573ec12..ddd9d6b 100644
  
              if (handling == EnumHandling.PassThrough)
              {
-                 ActiveAnimationsByAnimCode[animmetadata.Animation] = animmetadata;
+                 AddActiveAnimation(animmetadata);
              }
-@@ -367,11 +517,11 @@ namespace Vintagestory.API.Common
+@@ -418,11 +568,11 @@ namespace Vintagestory.API.Common
          /// </summary>
          /// <param name="tree"></param>
          /// <param name="forClient"></param>
@@ -289,7 +288,7 @@ index 573ec12..ddd9d6b 100644
              tree["activeAnims"] = animtree;
              SerializeActiveAnimations(forClient, (code, ms) => { animtree[code] = new ByteArrayAttribute(ms); });
          }
-@@ -381,11 +531,11 @@ namespace Vintagestory.API.Common
+@@ -432,11 +582,11 @@ namespace Vintagestory.API.Common
          /// </summary>
          /// <param name="stream"></param>
          /// <param name="forClient"></param>
@@ -300,22 +299,22 @@ index 573ec12..ddd9d6b 100644
  
              StreamedTreeAttribute streamedAnimTree = new StreamedTreeAttribute(stream);
              streamedAnimTree.WithKey("activeAnims");
-             SerializeActiveAnimations(forClient, (code, ms) => { streamedAnimTree[code] = new StreamedByteArrayAttribute(ms); } );
+             SerializeActiveAnimations(forClient, (code, ms) => { streamedAnimTree[code] = new StreamedByteArrayAttribute(ms); });
              streamedAnimTree.EndKey();
-@@ -401,11 +551,11 @@ namespace Vintagestory.API.Common
-             {
-                 if (val.Value.Code == null) val.Value.Code = val.Key; // ah wtf.
+@@ -454,11 +604,11 @@ namespace Vintagestory.API.Common
  
                  if (!forClient && val.Value.Code != "die") continue;
  
--                RunningAnimation anim = Animator.GetAnimationState(val.Value.Animation);
-+                RunningAnimation anim = stratumAnimator.GetAnimationState(val.Value.Animation);
+                 if (forClient && val.Value.ClientSide) continue;
+ 
+-                RunningAnimation? anim = Animator?.GetAnimationState(val.Value.Animation);
++                RunningAnimation? anim = stratumAnimator?.GetAnimationState(val.Value.Animation);
                  if (anim != null)
                  {
                      val.Value.StartFrameOnce = anim.CurrentFrame;
                  }
  
-@@ -446,15 +596,28 @@ namespace Vintagestory.API.Common
+@@ -494,14 +644,16 @@ namespace Vintagestory.API.Common
          /// The event fired at each server tick.
          /// </summary>
          /// <param name="dt"></param>
@@ -328,27 +327,14 @@ index 573ec12..ddd9d6b 100644
              {
 -                Animator.CalculateMatrices = !entity.Alive || entity.requirePosesOnServer;
 -                Animator.OnFrame(ActiveAnimationsByAnimCode, dt);
--                AdjustCollisionBoxToAnimation = ActiveAnimationsByAnimCode.Any(anim => anim.Value.AdjustCollisionBox);
 +                stratumAnimator.CalculateMatrices = !entity.Alive || entity.requirePosesOnServer;
 +                stratumAnimator.OnFrame(ActiveAnimationsByAnimCode, dt);
-+                // Stratum start: plain loop, the LINQ Any boxed the dictionary enumerator per entity per tick
-+                bool stratumAdjustCollisionBox = false;
-+                foreach (KeyValuePair<string, AnimationMetaData> stratumAnim in ActiveAnimationsByAnimCode)
-+                {
-+                    if (stratumAnim.Value.AdjustCollisionBox)
-+                    {
-+                        stratumAdjustCollisionBox = true;
-+                        break;
-+                    }
-+                }
-+                AdjustCollisionBoxToAnimation = stratumAdjustCollisionBox;
-+                // Stratum end
-             }
- 
-             runTriggers();
-         }
- 
-@@ -495,10 +658,11 @@ namespace Vintagestory.API.Common
+                 AdjustCollisionBoxToAnimation = false;
+                 foreach (var anim in ActiveAnimationsByAnimCode.Values)
+                 {
+                     if (anim.AdjustCollisionBox)
+                     {
+@@ -553,10 +705,11 @@ namespace Vintagestory.API.Common
              }
          }
  
@@ -360,7 +346,7 @@ index 573ec12..ddd9d6b 100644
          }
  
          private void runTriggers()
-@@ -537,11 +701,11 @@ namespace Vintagestory.API.Common
+@@ -606,11 +759,11 @@ namespace Vintagestory.API.Common
              }
          }
  
@@ -370,6 +356,6 @@ index 573ec12..ddd9d6b 100644
 +            stratumOnAnimationStopped?.Invoke(code);
          }
  
-         Dictionary<string, ILoadedSound> loopingSounds = null;
- 
-         public void ShouldPlaySound(string animationMetaCode, AnimationSound sound)
+         public void ShouldPlaySound(string animationCode, AnimationSound sound)
+         {
+             ShouldPlaySound(entity.World, entity.Pos.XYZFloat, entity.Pos.Dimension, ref loopingSounds, animationCode, sound);

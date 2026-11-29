@@ -1,8 +1,8 @@
 diff --git a/VintagestoryLib/Vintagestory.Client/ScreenManager.cs b/VintagestoryLib/Vintagestory.Client/ScreenManager.cs
-index d1951ec..b5000e7 100644
+index 836b7e3..e702c14 100644
 --- a/VintagestoryLib/Vintagestory.Client/ScreenManager.cs
 +++ b/VintagestoryLib/Vintagestory.Client/ScreenManager.cs
-@@ -601,11 +601,11 @@ public class ScreenManager : KeyEventHandler, MouseEventHandler, NewFrameHandler
+@@ -615,11 +615,11 @@ public class ScreenManager : KeyEventHandler, MouseEventHandler, NewFrameHandler
  		string playStyle = ParsedArgs.PlayStyle;
  		string text = ParsedArgs.OpenWorldName;
  		if (text == null)
@@ -15,7 +15,7 @@ index d1951ec..b5000e7 100644
  			}
  			text = "world" + num + ".vcdbs";
  		}
-@@ -620,11 +620,11 @@ public class ScreenManager : KeyEventHandler, MouseEventHandler, NewFrameHandler
+@@ -634,11 +634,11 @@ public class ScreenManager : KeyEventHandler, MouseEventHandler, NewFrameHandler
  			{
  				if (playStyle2.LangCode == playStyle)
  				{
@@ -24,7 +24,7 @@ index d1951ec..b5000e7 100644
 -						SaveFileLocation = GamePaths.Saves + Path.DirectorySeparatorChar + text + ".vcdbs",
 +						SaveFileLocation = GamePaths.Saves + System.IO.Path.DirectorySeparatorChar + text + ".vcdbs",
  						WorldName = text,
+ 						DeveloperMode = ClientSettings.DeveloperMode,
  						PlayStyle = playStyle2.Code,
  						PlayStyleLangCode = playStyle2.LangCode,
  						WorldType = playStyle2.WorldType,
- 						WorldConfiguration = playStyle2.WorldConfig,

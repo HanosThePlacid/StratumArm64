@@ -1,15 +1,15 @@
 diff --git a/VintagestoryLib/Vintagestory.Common/ModLoader.cs b/VintagestoryLib/Vintagestory.Common/ModLoader.cs
-index 101dbeb..5151fc1 100644
+index 67ff566..95d200e 100644
 --- a/VintagestoryLib/Vintagestory.Common/ModLoader.cs
 +++ b/VintagestoryLib/Vintagestory.Common/ModLoader.cs
-@@ -213,11 +213,11 @@ public class ModLoader : IModLoader
+@@ -223,11 +223,11 @@ public class ModLoader : IModLoader
  				if (mod.Enabled)
  				{
  					mod.LoadAssembly(compilationContext, loader);
  					if (mod.Status == ModStatus.Errored && mod.Error == ModError.ChangedVersion && api is ICoreServerAPI coreServerAPI && !coreServerAPI.Server.IsDedicated)
  					{
--						throw new RestartGameException(Lang.Get("modwarning-assemblyloaded", mod.Info.ModID));
-+						throw new InvalidOperationException(Lang.Get("modwarning-assemblyloaded", mod.Info.ModID));
+-						throw new RestartGameException(Lang.Get("modwarning-assemblyloaded", mod.Info?.ModID ?? mod.FileName));
++						throw new InvalidOperationException(Lang.Get("modwarning-assemblyloaded", mod.Info?.ModID ?? mod.FileName));
  					}
  				}
  			}

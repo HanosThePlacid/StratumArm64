@@ -1,5 +1,5 @@
 diff --git a/VSEssentials/Systems/WorldGen/Standard/ChunkGen/7.GenPonds/GenPonds.cs b/VSEssentials/Systems/WorldGen/Standard/ChunkGen/7.GenPonds/GenPonds.cs
-index acfac74..fb99e05 100644
+index eedb96a..d381360 100644
 --- a/VSEssentials/Systems/WorldGen/Standard/ChunkGen/7.GenPonds/GenPonds.cs
 +++ b/VSEssentials/Systems/WorldGen/Standard/ChunkGen/7.GenPonds/GenPonds.cs
 @@ -26,12 +26,44 @@ namespace Vintagestory.ServerMods
@@ -56,7 +56,7 @@ index acfac74..fb99e05 100644
 +            if (stratumStateOwner != this)
 +            {
 +                stratumStateOwner = this;
-+                stratumRandGuard = new StratumWorldgenThreadGuard<LCGRandom>("GenPonds.rand", new LCGRandom(api.WorldManager.Seed - 12));
++                stratumRandGuard = new StratumWorldgenThreadGuard<LCGRandom>("GenPonds.rand", new LCGRandom(api.WorldManager.SeedWorldgen - 12));
 +                stratumSearchPositionsDeltas = new QueueOfInt();
 +                stratumPondPositions = new QueueOfInt();
 +                stratumDidCheckPosition = new int[searchSize * searchSize];

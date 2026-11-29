@@ -1,5 +1,5 @@
 diff --git a/VintagestoryLib/Vintagestory.Common/ChunkDataLayer.cs b/VintagestoryLib/Vintagestory.Common/ChunkDataLayer.cs
-index 4d0bf91..ce34102 100644
+index cdc922c..676907d 100644
 --- a/VintagestoryLib/Vintagestory.Common/ChunkDataLayer.cs
 +++ b/VintagestoryLib/Vintagestory.Common/ChunkDataLayer.cs
 @@ -1,9 +1,13 @@
@@ -136,7 +136,7 @@ index 4d0bf91..ce34102 100644
  	private int setBlockValueCached;
  
  	protected ChunkDataPool pool;
-@@ -49,149 +152,551 @@ public class ChunkDataLayer
+@@ -49,10 +152,11 @@ public class ChunkDataLayer
  	private static int[] paletteBitmap;
  
  	[ThreadStatic]
@@ -148,6 +148,10 @@ index 4d0bf91..ce34102 100644
  		Get = GetFromBits0;
  		readWriteLock = new FastRWLock(chunkDataPool);
  		pool = chunkDataPool;
+@@ -92,142 +196,543 @@ public class ChunkDataLayer
+ 				num9 >>= 1;
+ 			}
+ 		}
  	}
  
 +	/// <summary>General-case block value reader by 3D index. Assembles the palette index from bit-planes.</summary>
@@ -386,8 +390,8 @@ index 4d0bf91..ce34102 100644
 +		int b6 = (Unsafe.Add(ref base6, arrayIndex) >> shift) & 1;
 +		int b7 = (Unsafe.Add(ref base7, arrayIndex) >> shift) & 1;
 +		return palette[b0 | (b1 << 1) | (b2 << 2) | (b3 << 3) | (b4 << 4) | (b5 << 5) | (b6 << 6) | (b7 << 7)];
-+	}
-+
+ 	}
+ 
 +	/// <summary>Stratum: Fast-path read for bit depth of 9. Extracts the nine least significant bits from the first nine planes.</summary>
 +	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 +	private int GetFromBits9(int index3d)
@@ -546,8 +550,8 @@ index 4d0bf91..ce34102 100644
 +		int b11 = (Unsafe.Add(ref base11, arrayIndex) >> shift) & 1;
 +		int b12 = (Unsafe.Add(ref base12, arrayIndex) >> shift) & 1;
 +		return palette[b0 | (b1 << 1) | (b2 << 2) | (b3 << 3) | (b4 << 4) | (b5 << 5) | (b6 << 6) | (b7 << 7) | (b8 << 8) | (b9 << 9) | (b10 << 10) | (b11 << 11) | (b12 << 12)];
- 	}
- 
++	}
++
 +	/// <summary>Stratum: Fast-path read for bit depth of 14. Extracts the fourteen least significant bits from all available planes.</summary>
 +	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 +	private int GetFromBits14(int index3d)
@@ -779,7 +783,7 @@ index 4d0bf91..ce34102 100644
  		readWriteLock.AcquireReadLock();
  		int[][] array = new int[bitsize][];
  		try
-@@ -215,82 +720,871 @@ public class ChunkDataLayer
+@@ -251,82 +756,871 @@ public class ChunkDataLayer
  		{
  			readWriteLock.ReleaseReadLock();
  		}
@@ -1699,7 +1703,7 @@ index 4d0bf91..ce34102 100644
  		{
  			int num;
  			if (palette != null)
-@@ -314,19 +1608,19 @@ public class ChunkDataLayer
+@@ -350,19 +1644,19 @@ public class ChunkDataLayer
  									break;
  								}
  								num++;
@@ -1726,7 +1730,7 @@ index 4d0bf91..ce34102 100644
  						setBlockIndexCached = num;
  						setBlockValueCached = value;
  					}
-@@ -376,11 +1670,47 @@ public class ChunkDataLayer
+@@ -412,11 +1706,47 @@ public class ChunkDataLayer
  			return;
  		}
  		throw new IndexOutOfRangeException("Chunk blocks index3d must be between 0 and " + 32767 + ", was " + index3d);
@@ -1774,7 +1778,7 @@ index 4d0bf91..ce34102 100644
  		index3d /= 32;
  		int num2 = ~num;
  		if (value != 0)
-@@ -449,11 +1779,24 @@ public class ChunkDataLayer
+@@ -485,11 +1815,24 @@ public class ChunkDataLayer
  				dataBits[j][index3d] &= num2;
  			}
  		}
@@ -1799,7 +1803,7 @@ index 4d0bf91..ce34102 100644
  		{
  			int num = 1 << index3d;
  			index3d /= 32;
-@@ -464,65 +1807,71 @@ public class ChunkDataLayer
+@@ -500,65 +1843,71 @@ public class ChunkDataLayer
  				dataBits[i][index3d] &= num2;
  			}
  		}
@@ -1860,17 +1864,16 @@ index 4d0bf91..ce34102 100644
 -						num = MakeSpaceInPalette();
 -					}
 -					palette[num] = value;
--					paletteCount++;
--					break;
 +					if (palette[paletteIndex] == value) break;
 +					paletteIndex++;
- 				}
++				}
 +				if (paletteIndex == count)
 +				{
 +					if (paletteIndex == palette.Length) paletteIndex = MakeSpaceInPalette();
 +					palette[paletteIndex] = value;
-+					paletteCount++;
-+				}
+ 					paletteCount++;
+-					break;
+ 				}
 +				setBlockIndexCached = paletteIndex;
 +				setBlockValueCached = value;
  			}
@@ -1905,8 +1908,8 @@ index 4d0bf91..ce34102 100644
  		if (dataBits == null)
  		{
  			dataBits = new int[15][];
-@@ -535,10 +1884,11 @@ public class ChunkDataLayer
- 		palette[1] = value;
+@@ -570,10 +1919,11 @@ public class ChunkDataLayer
+ 		paletteCount = 2;
  		Get = GetFromBits1;
  		bitsize = 1;
  	}
@@ -1917,7 +1920,7 @@ index 4d0bf91..ce34102 100644
  		if (bitsize > 6 && CleanUpPalette())
  		{
  			return paletteCount;
-@@ -555,10 +1905,11 @@ public class ChunkDataLayer
+@@ -590,10 +1940,11 @@ public class ChunkDataLayer
  		Get = selectDelegate(bitsize + 1);
  		bitsize++;
  		return num;
@@ -1929,7 +1932,7 @@ index 4d0bf91..ce34102 100644
  		if (pool.server == null)
  		{
  			if (bitsize < 14)
-@@ -653,10 +2004,11 @@ public class ChunkDataLayer
+@@ -688,10 +2039,11 @@ public class ChunkDataLayer
  			}
  		}
  		return true;
@@ -1941,7 +1944,7 @@ index 4d0bf91..ce34102 100644
  		if (paletteCount == 0)
  		{
  			return 0;
-@@ -668,10 +2020,11 @@ public class ChunkDataLayer
+@@ -703,10 +2055,11 @@ public class ChunkDataLayer
  			num2++;
  		}
  		return num2;
@@ -1953,7 +1956,7 @@ index 4d0bf91..ce34102 100644
  		int num = paletteCount - 1;
  		for (int num2 = num / 32; num2 >= 0; num2--)
  		{
-@@ -698,23 +2051,24 @@ public class ChunkDataLayer
+@@ -733,23 +2086,24 @@ public class ChunkDataLayer
  				}
  			}
  		}
@@ -1986,7 +1989,7 @@ index 4d0bf91..ce34102 100644
  		Get = GetFromBits0;
  		int num = bitsize;
  		bitsize = 0;
-@@ -731,10 +2085,11 @@ public class ChunkDataLayer
+@@ -766,10 +2120,11 @@ public class ChunkDataLayer
  		}
  		setBlockIndexCached = 0;
  		setBlockValueCached = 0;
@@ -1998,7 +2001,7 @@ index 4d0bf91..ce34102 100644
  		if (dataBits == null)
  		{
  			dataBits = new int[15][];
-@@ -746,19 +2101,21 @@ public class ChunkDataLayer
+@@ -781,19 +2136,21 @@ public class ChunkDataLayer
  		paletteCount = 1;
  		Get = GetFromBits1;
  		bitsize = 1;
@@ -2020,7 +2023,7 @@ index 4d0bf91..ce34102 100644
  		int num = 0;
  		readWriteLock.AcquireReadLock();
  		try
-@@ -774,10 +2131,11 @@ public class ChunkDataLayer
+@@ -809,10 +2166,11 @@ public class ChunkDataLayer
  			readWriteLock.ReleaseReadLock();
  		}
  		return Compression.CompressAndCombine(arrayStatic, palette, paletteCount);
@@ -2032,7 +2035,7 @@ index 4d0bf91..ce34102 100644
  		int num = 0;
  		lock (palette ?? ((object)readWriteLock))
  		{
-@@ -806,10 +2164,11 @@ public class ChunkDataLayer
+@@ -841,10 +2199,11 @@ public class ChunkDataLayer
  			paletteCompressed = Compression.Compress(palette, paletteCount, chunkdataVersion);
  		}
  		return Compression.Compress(arrayStatic, num, chunkdataVersion);
@@ -2044,7 +2047,7 @@ index 4d0bf91..ce34102 100644
  		paletteCount = 0;
  		palette = Compression.DecompressCombined(layerCompressed, ref dataBits, ref paletteCount, pool.NewData);
  		if (palette != null)
-@@ -827,10 +2186,11 @@ public class ChunkDataLayer
+@@ -862,10 +2221,11 @@ public class ChunkDataLayer
  		{
  			bitsize = 0;
  		}
@@ -2056,7 +2059,7 @@ index 4d0bf91..ce34102 100644
  		palette = Compression.DecompressToInts(paletteCompressed, ref paletteCount);
  		if (palette != null)
  		{
-@@ -872,10 +2232,11 @@ public class ChunkDataLayer
+@@ -907,10 +2267,11 @@ public class ChunkDataLayer
  			Get = GetFromBits0;
  			bitsize = 0;
  		}
@@ -2068,7 +2071,7 @@ index 4d0bf91..ce34102 100644
  		if (dataBits == null)
  		{
  			dataBits = new int[15][];
-@@ -910,39 +2271,195 @@ public class ChunkDataLayer
+@@ -945,39 +2306,195 @@ public class ChunkDataLayer
  		{
  			pool.FreeArrays(this);
  		}
@@ -2274,7 +2277,7 @@ index 4d0bf91..ce34102 100644
  		readWriteLock.AcquireReadLock();
  		try
  		{
-@@ -950,54 +2467,48 @@ public class ChunkDataLayer
+@@ -985,54 +2502,48 @@ public class ChunkDataLayer
  			for (int i = 0; i < blocksOut.Length; i += 32)
  			{
  				int num2 = i / 32;
@@ -2342,7 +2345,7 @@ index 4d0bf91..ce34102 100644
  	{
  		int num = -1;
  		for (int i = 0; i < bitsize; i++)
-@@ -1005,10 +2516,11 @@ public class ChunkDataLayer
+@@ -1040,10 +2551,11 @@ public class ChunkDataLayer
  			num &= (((needle & (1 << i)) != 0) ? dataBits[i][intIndex] : (~dataBits[i][intIndex]));
  		}
  		return num;
@@ -2354,7 +2357,7 @@ index 4d0bf91..ce34102 100644
  		for (int i = 0; i < paletteCount; i++)
  		{
  			if (palette[i] != id)
-@@ -1025,18 +2537,20 @@ public class ChunkDataLayer
+@@ -1060,18 +2572,20 @@ public class ChunkDataLayer
  			return false;
  		}
  		return false;
@@ -2375,7 +2378,7 @@ index 4d0bf91..ce34102 100644
  		int num = ~mask;
  		readWriteLock.AcquireWriteLock();
  		for (int i = 0; i < bitsize; i++)
-@@ -1051,10 +2565,11 @@ public class ChunkDataLayer
+@@ -1086,10 +2600,11 @@ public class ChunkDataLayer
  			}
  		}
  		readWriteLock.ReleaseWriteLock();
@@ -2387,7 +2390,7 @@ index 4d0bf91..ce34102 100644
  		int num = paletteCount - 1;
  		readWriteLock.AcquireWriteLock();
  		int num2 = bitsize;
-@@ -1088,10 +2603,195 @@ public class ChunkDataLayer
+@@ -1123,10 +2638,195 @@ public class ChunkDataLayer
  		palette[deletePosition] = palette[num];
  		paletteCount--;
  		readWriteLock.ReleaseWriteLock();
@@ -2583,7 +2586,7 @@ index 4d0bf91..ce34102 100644
  		int[] array = palette;
  		if (array == null)
  		{
-@@ -1104,6 +2804,6 @@ public class ChunkDataLayer
+@@ -1139,6 +2839,6 @@ public class ChunkDataLayer
  			{
  				array[i] = 0;
  			}

@@ -1,10 +1,10 @@
 diff --git a/VintagestoryApi/Common/Model/Animation/AnimatorBase.cs b/VintagestoryApi/Common/Model/Animation/AnimatorBase.cs
-index d2d4a4e..565c9bb 100644
+index f914eeb..3267b8e 100644
 --- a/VintagestoryApi/Common/Model/Animation/AnimatorBase.cs
 +++ b/VintagestoryApi/Common/Model/Animation/AnimatorBase.cs
-@@ -273,14 +273,21 @@ namespace Vintagestory.API.Common
-         protected abstract void calculateMatrices(float dt);
-         
+@@ -311,14 +311,21 @@ namespace Vintagestory.API.Common
+         }
+ 
  
          public AttachmentPointAndPose GetAttachmentPointPose(string code)
          {

@@ -1,12 +1,12 @@
 diff --git a/VSEssentials/Systems/WorldGen/Standard/ChunkGen/93.GenCreatures.cs b/VSEssentials/Systems/WorldGen/Standard/ChunkGen/93.GenCreatures.cs
-index 647310c..540409d 100644
+index 96f747e..df41ea7 100644
 --- a/VSEssentials/Systems/WorldGen/Standard/ChunkGen/93.GenCreatures.cs
 +++ b/VSEssentials/Systems/WorldGen/Standard/ChunkGen/93.GenCreatures.cs
-@@ -46,22 +46,26 @@ namespace Vintagestory.ServerMods
+@@ -48,22 +48,26 @@ namespace Vintagestory.ServerMods
          protected int shrubsUpRight;
          protected int shrubsBotLeft;
          protected int shrubsBotRight;
-         protected List<SpawnOppurtunity> spawnPositions = new List<SpawnOppurtunity>();
+         protected List<SpawnOpportunity> spawnPositions = [];
  
 +        // Stratum: each worldgen thread gets a complete generator so protected fields stay mod-visible.
 +        StratumWorkerInstances<GenCreatures> stratumWorkers;
@@ -30,7 +30,7 @@ index 647310c..540409d 100644
                  api.Event.MapRegionGeneration(OnMapRegionGen, "superflat");
  
                  api.Event.GetWorldgenBlockAccessor(OnWorldGenBlockAccessor);
-@@ -139,10 +143,37 @@ namespace Vintagestory.ServerMods
+@@ -141,10 +145,37 @@ namespace Vintagestory.ServerMods
              }
  
              loadAnimalMaps();
@@ -53,14 +53,14 @@ index 647310c..540409d 100644
 +        {
 +            api = source.api;
 +            LoadGlobalConfig(api);
-+            rnd = new Random(api.WorldManager.Seed - 18722);
++            rnd = new Random(api.WorldManager.SeedWorldgen - 18722);
 +            worldheight = source.worldheight;
 +            wgenBlockAccessor = source.wgenBlockAccessor;
 +            entityTypeGroups = source.entityTypeGroups;
 +            animalMapGens = source.animalMapGens;
 +            noiseSizeDensityMap = source.noiseSizeDensityMap;
 +            regionSize = source.regionSize;
-+            spawnPositions = new List<SpawnOppurtunity>(source.spawnPositions);
++            spawnPositions = new List<SpawnOpportunity>(source.spawnPositions);
 +        }
 +
          protected void loadAnimalMaps()
@@ -68,21 +68,21 @@ index 647310c..540409d 100644
              regionSize = api.WorldManager.RegionSize;
              noiseSizeDensityMap = regionSize / TerraGenConfig.animalMapScale;
  
-@@ -180,10 +211,13 @@ namespace Vintagestory.ServerMods
+@@ -182,10 +213,13 @@ namespace Vintagestory.ServerMods
  
              if (GetIntersectingStructure(chunkX * chunksize + chunksize / 2, chunkZ * chunksize + chunksize / 2, CreaturesHashCode) != null)
              {
                  return;
              }
 +
-+            rnd = new Random(GameMath.MurmurHash3(api.WorldManager.Seed, chunkX, chunkZ) - 18722); // Stratum: make creature placement independent of column dispatch order
++            rnd = new Random(GameMath.MurmurHash3(api.WorldManager.SeedWorldgen, chunkX, chunkZ) - 18722); // Stratum: make creature placement independent of column dispatch order
 +
              wgenBlockAccessor.BeginColumn();
              IntDataMap2D climateMap = chunks[0].MapChunk.MapRegion.ClimateMap;
              ushort[] heightMap = chunks[0].MapChunk.WorldGenTerrainHeightMap;
  
              int regionChunkSize = api.WorldManager.RegionSize / chunksize;
-@@ -218,11 +252,14 @@ namespace Vintagestory.ServerMods
+@@ -220,11 +254,14 @@ namespace Vintagestory.ServerMods
                  EntityProperties entitytype = val.Key;
                  float tries = entitytype.Server.SpawnConditions.Worldgen.TriesPerChunk.nextFloat(1, rnd);
                  if (tries == 0f) continue;

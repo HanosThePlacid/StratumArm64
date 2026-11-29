@@ -11,7 +11,7 @@ Builds a clean working tree by laying down:
   3. Stratum patches and sources over those baselines.
 
 Options:
-  --version VERSION        Vintage Story server version to download. Default: 1.22.7
+  --version VERSION        Vintage Story server version to download. Default: 1.23.0-pre.2
   --server-archive PATH    Existing vs_server_*.zip or .tar.gz archive to use.
   --client-lib-dir PATH    Optional full client Lib/ folder for client-only deps.
   --refresh               Force re-extract, re-decompile, and re-clone.
@@ -19,7 +19,7 @@ Options:
 EOF
 }
 
-version="1.22.7"
+version="1.23.0-pre.2"
 server_archive=""
 client_lib_dir="${VS_CLIENT_LIB_DIR:-}"
 refresh=0
@@ -148,17 +148,20 @@ download_server_archive() {
   local manifest_file="$cache_dir/.stable-unstable.json"
   curl -L --fail --silent https://api.vintagestory.at/stable-unstable.json -o "$manifest_file"
   local archive_info
-  archive_info="$(python3 - "$version" "$manifest_file" <<'PY'
+  archive_info="$(python3 - "$version" "$manifest_file" "$repo_root/forks.json" <<'PY'
 import json
 import sys
 
 version = sys.argv[1]
 with open(sys.argv[2], "r", encoding="utf-8") as fh:
     data = json.load(fh)
+# Pre-releases are not in the Anego manifest; forks.json pins them in the same shape.
+with open(sys.argv[3], "r", encoding="utf-8") as fh:
+    pinned = json.load(fh).get("vanillaArchives", {})
 try:
-    entry = data[version]["linuxserver"]
+    entry = data.get(version, pinned.get(version, {}))["linuxserver"]
 except KeyError as exc:
-    raise SystemExit(f"server archive not found in Anego manifest for linuxserver {version}") from exc
+    raise SystemExit(f"server archive not found in Anego manifest or forks.json for linuxserver {version}") from exc
 
 print(entry["filename"])
 print(entry["urls"]["cdn"])
@@ -260,15 +263,17 @@ download_missing_client_refs() {
     -o "$manifest_file"
 
   local archive_info
-  archive_info="$(python3 - "$version" "$manifest_file" <<'PY'
+  archive_info="$(python3 - "$version" "$manifest_file" "$repo_root/forks.json" <<'PY'
 import json
 import sys
 
 version = sys.argv[1]
 with open(sys.argv[2], "r", encoding="utf-8") as file:
     data = json.load(file)
+with open(sys.argv[3], "r", encoding="utf-8") as file:
+    pinned = json.load(file).get("vanillaArchives", {})
 try:
-    entry = data[version]["linux"]
+    entry = data.get(version, pinned.get(version, {}))["linux"]
     print(entry["filename"])
     print(entry["urls"]["cdn"])
     print(entry["md5"])
