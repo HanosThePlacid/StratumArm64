@@ -1,8 +1,8 @@
 diff --git a/VintagestoryLib/Vintagestory.Server.Network/TcpNetConnection.cs b/VintagestoryLib/Vintagestory.Server.Network/TcpNetConnection.cs
-index bedd3f6..d75ae4c 100644
+index bedd3f6..35fc121 100644
 --- a/VintagestoryLib/Vintagestory.Server.Network/TcpNetConnection.cs
 +++ b/VintagestoryLib/Vintagestory.Server.Network/TcpNetConnection.cs
-@@ -27,26 +27,39 @@ public class TcpNetConnection : NetConnection
+@@ -27,26 +27,42 @@ public class TcpNetConnection : NetConnection
  
  	public bool Connected;
  
@@ -14,6 +14,9 @@ index bedd3f6..d75ae4c 100644
 +	// Stratum: null unless Performance.Network.SendQueueEnabled. When set, it is the only
 +	// caller of TcpSocket.SendAsync for this connection (see StratumSendQueue).
 +	private StratumSendQueue stratumSendQueue;
++
++	// Stratum: how long a pre-login connection waits for a pending reply after the peer half-closes.
++	private const int StratumPreLoginEofGraceMs = 1000;
  
  	public int MaxPacketSize = 5000;
  
@@ -43,7 +46,32 @@ index bedd3f6..d75ae4c 100644
  
  	private async Task ReceiveData()
  	{
-@@ -137,19 +150,29 @@ public class TcpNetConnection : NetConnection
+@@ -66,10 +82,24 @@ public class TcpNetConnection : NetConnection
+ 					InvokeDisconnected();
+ 					break;
+ 				}
+ 				if (num <= 0)
+ 				{
++					// Stratum: a pre-login peer that half-closes right after its server query (the
++					// master server's registration check does this) would lose the answer, because
++					// the main thread replies on its next tick, after this teardown. Give the reply a
++					// short window to go out; Close() cancels the wait early.
++					if (base.client == null && receivedBytes != null)
++					{
++						try
++						{
++							await Task.Delay(StratumPreLoginEofGraceMs, cts.Token);
++						}
++						catch
++						{
++						}
++					}
+ 					InvokeDisconnected();
+ 					break;
+ 				}
+ 				if ((base.client == null || base.client.IsNewClient) && num > 4 && (receivedBytes == null || receivedBytes.Position == 0L))
+ 				{
+@@ -137,19 +167,29 @@ public class TcpNetConnection : NetConnection
  		{
  			byte[] array = ArrayPool<byte>.Shared.Rent(data.Length + 4);
  			NetIncomingMessage.WriteMessageUnsafe(array, data, isCompressed);
@@ -77,7 +105,7 @@ index bedd3f6..d75ae4c 100644
  		}
  		catch
  		{
-@@ -165,14 +188,26 @@ public class TcpNetConnection : NetConnection
+@@ -165,14 +205,26 @@ public class TcpNetConnection : NetConnection
  			return EnumSendResult.Disconnected;
  		}
  		try
@@ -86,8 +114,7 @@ index bedd3f6..d75ae4c 100644
 -			ValueTask<int> valueTask = TcpSocket.SendAsync(rawMessage, SocketFlags.None, cts.Token);
 -			if (!valueTask.IsCompleted)
 +			if (stratumSendQueue != null)
- 			{
--				valueTask.AsTask().Wait();
++			{
 +				// Stratum: enqueue instead of sending directly. StratumSendQueue is the only
 +				// caller of TcpSocket.SendAsync for this connection when enabled, so packets
 +				// from this method and from Send() above stay in FIFO order relative to each
@@ -96,7 +123,8 @@ index bedd3f6..d75ae4c 100644
 +				stratumSendQueue.Enqueue(rawMessage);
 +			}
 +			else
-+			{
+ 			{
+-				valueTask.AsTask().Wait();
 +				ValueTask<int> valueTask = TcpSocket.SendAsync(rawMessage, SocketFlags.None, cts.Token);
 +				if (!valueTask.IsCompleted)
 +				{
@@ -107,7 +135,7 @@ index bedd3f6..d75ae4c 100644
  		}
  		catch
  		{
-@@ -249,10 +284,27 @@ public class TcpNetConnection : NetConnection
+@@ -249,10 +301,27 @@ public class TcpNetConnection : NetConnection
  		return TcpSocket == ((TcpNetConnection)connection).TcpSocket;
  	}
  
@@ -135,7 +163,7 @@ index bedd3f6..d75ae4c 100644
  			return;
  		}
  		try
-@@ -264,10 +316,12 @@ public class TcpNetConnection : NetConnection
+@@ -264,10 +333,12 @@ public class TcpNetConnection : NetConnection
  		}
  	}
  
@@ -148,7 +176,7 @@ index bedd3f6..d75ae4c 100644
  			cts?.Cancel();
  		}
  		catch
-@@ -285,10 +339,11 @@ public class TcpNetConnection : NetConnection
+@@ -285,10 +356,11 @@ public class TcpNetConnection : NetConnection
  
  	internal void InvokeDisconnected()
  	{
